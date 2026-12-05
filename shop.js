@@ -66,13 +66,29 @@ export function createShop(api) {
         return data.shopRooms?.[k];
     }
     const active=()=>room()?.items.filter(i=>i.injected)||[];
-    function popup(r, title, text, actions, productStyle='') {
+    function popup(r, title, text, actions, productStyle='', note='') {
         if(room()!==r)return;
         document.querySelector('#csr-shop-dialog')?.remove();
         const dialog=document.createElement('dialog');
         dialog.id='csr-shop-dialog';
         dialog.className=productStyle;
-        dialog.innerHTML='<h3>'+esc(title)+'</h3>'+text+'<div class="shop-actions"></div>';
+        const heading=note
+            ? '<span class="gift-term" role="button" tabindex="0" aria-describedby="csr-gift-note">'+esc(title)+'</span><span id="csr-gift-note" role="tooltip" hidden>'+esc(note)+'</span>'
+            : esc(title);
+        dialog.innerHTML='<h3>'+heading+'</h3>'+text+'<div class="shop-actions"></div>';
+        if(note){
+            const term=dialog.querySelector('.gift-term');
+            const tip=dialog.querySelector('#csr-gift-note');
+            term.onpointerenter=e=>{if(e.pointerType==='mouse')tip.hidden=false;};
+            term.onpointerleave=()=>{tip.hidden=true;};
+            term.onfocus=()=>{tip.hidden=false;};
+            term.onblur=()=>{tip.hidden=true;};
+            term.onclick=()=>{tip.hidden=false;};
+            term.onkeydown=e=>{
+                if(e.key==='Escape'&&!tip.hidden){e.preventDefault();e.stopPropagation();tip.hidden=true;}
+                if(e.key==='Enter'||e.key===' '){e.preventDefault();tip.hidden=false;}
+            };
+        }
         const close=()=>{dialog.close();dialog.remove();};
         if(productStyle){
             const x=document.createElement('button');
@@ -86,6 +102,7 @@ export function createShop(api) {
         }
         dialog.addEventListener('close',()=>dialog.remove(),{once:true});
         document.body.append(dialog);dialog.showModal();
+        if(note)dialog.querySelector('.gift-dismiss').focus({preventScroll:true});
     }
     function details(r,item,pending) {
         const grades={COMMON:'일상',UNCOMMON:'눈길을 끄는',RARE:'희귀',EPIC:'진귀',LEGENDARY:'전설'};
@@ -96,7 +113,7 @@ export function createShop(api) {
         popup(r,(item.emoji||'📦')+' '+item.name,html,pending?[['목록에 저장하기',()=>{
             if(r.pending!==item)return;
             r.items.unshift(item);delete r.pending;save();refresh();
-        }]]:[[item.injected?'주입 해제':'📡 롤플에 주입',()=>{item.injected=!item.injected;save();refresh();}]],pending?'gift-result':'gift-record');
+        }]]:[[item.injected?'주입 해제':'📡 롤플에 주입',()=>{item.injected=!item.injected;save();refresh();}]],pending?'gift-result':'gift-record',item.plainDefinition||item.intendedUse);
     }
     async function run(r,cost) {
         if(locks.has(r)||room()!==r)return;

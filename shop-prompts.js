@@ -1,5 +1,5 @@
 export const profileFields = ['world','means','tastes','consumption','dailyLife','acquisition','recipientContext','spendingEstimate','selectionEstimate','accessEstimate','unknowns'];
-export const itemFields = ['status','reason','name','emoji','brand','conceptKey','acquiredAt','place','method','price','tmi','storage','intendedUse'];
+export const itemFields = ['status','reason','name','emoji','brand','conceptKey','acquiredAt','place','method','price','tmi','storage','intendedUse','plainDefinition'];
 
 export function format(fields) {
     return JSON.stringify(Object.fromEntries(fields.map(key => [key, key === 'status' ? 'ok' : ''])));
@@ -40,6 +40,7 @@ Choose a fresh concept within the assigned category. Use a shopping estimate onl
 ASSIGNED CONDITIONS
 Follow the supplied recipient, rarity, category, adultProduct flag, and outputLanguage. Do not change these assignments. Rarity describes how distinctive the object is in this character's life. It does not guarantee high monetary value, affection, relationship progress, or a major event. Match scale and acquisition cost to the character's means.
 OBJECT
+plainDefinition is a one-sentence glossary note for someone unfamiliar with the product: say what the object is and what it does in ordinary words. Explain fictional names and adult products just as plainly. Leave the owner's plans to intendedUse.
 Choose a specific object that fits the character's world, tastes, habits, and plausible access. In intendedUse, describe how the item is used when that helps explain a feature or its purpose. Do not make every object occupational, sentimental, romantic, personalized, or connected to the latest conversation.
 The character may obtain something practical, habitual, impulsive, amusing, selfish, thoughtful, or simply appealing. For a persona recipient, respect what the character actually knows about them. Do not assume cohabitation or a promise to give a gift.
 Use setting-appropriate names, materials, mechanisms, brands, makers, and terminology. Invent an object or maker when appropriate to the fictional world. Where the setting leaves room for invention, adapt the object's form and function to local materials, crafts, available energy or magic. Explain an unfamiliar design briefly without inventing an entire technology or magic system.
