@@ -49,3 +49,13 @@ test('shop draws charge once, pending save, injection, deletion and chat change 
     id='room A';shop.render(body);button('.shop-list',0).children[1].onclick();dialog.lastElementChild.children[0].onclick();
     assert.equal(shop.items().length,0);assert.equal(settings.points,1950);
 });
+
+const {findCandidates}=await import('./shop-info.js');
+test('find selected raw answer even after a newer plain mention; reuse attribute tag on another turn',()=>{
+    const ctx={chat:[{mes:'<STATUS lang="ko">\nDay  3\n</STATUS>'},{mes:'Day 3 again'}]};
+    const [pattern]=findCandidates(ctx,'day 3');
+    assert.equal(pattern.number,1);
+    ctx.chat.push({mes:'<status lang="en">Day 4</status>'});
+    assert.match(latestInfo(ctx,[pattern]),/Day 4/);
+    assert.equal(findCandidates({chat:[{mes:'<상태>서울</상태>'}]},'서울').length,1);
+});

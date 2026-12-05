@@ -204,7 +204,7 @@ function getCharKey() {
     const char = ctx.characters?.[ctx.characterId];
     return char?.avatar || ctx.name2 || 'default';
 }
-function getCharData() {
+function getCharacterStore() {
     const s = getSettings();
     const key = getCharKey();
     if (!s.perChar[key]) {
@@ -215,6 +215,34 @@ function getCharData() {
     if (!d.secretCollection) d.secretCollection = { list: [] };
     d.updatedAt = Date.now(); // 캡 안전망에서 LRU 판단용
     return d;
+}
+function currentRoomKey() {
+    const id = SillyTavern.getContext().chatId;
+    return id ? 'chat:' + id : '';
+}
+function getCharData() {
+    const base = getCharacterStore();
+    return base.roomOverrides?.[currentRoomKey()] || base;
+}
+function resetCurrentRoom(houseOnly) {
+    const key = currentRoomKey();
+    if (!key) return;
+    const base = getCharacterStore();
+    const previous = getCharData();
+    const next = { house: { current: null, history: [] }, spaces: {}, pantry: null, fridge: null,
+        discovery: { queue: [] }, secretCollection: { list: [] }, updatedAt: Date.now() };
+    if (houseOnly) {
+        const { roomOverrides, shopRooms, house, ...rest } = previous;
+        Object.assign(next, structuredClone(rest));
+        if (shopRooms?.[key]) next.shopRooms = { [key]: structuredClone(shopRooms[key]) };
+    } else {
+        for (const field of ['characterProfileSummary','profileSummaryVersion','profileSourceFingerprint','profileLoreSelection','profileLoreSourceId']) {
+            if (previous[field] !== undefined) next[field] = structuredClone(previous[field]);
+        }
+    }
+    (base.roomOverrides ??= {})[key] = next;
+    if (base.shopRooms) delete base.shopRooms[key];
+    save();
 }
 
 // ─── 데이터 정리: 고아 캐시 제거 + 캡 안전망 ───────
@@ -602,13 +630,13 @@ async function generateHouse(userHint, isMove) {
     const data = getCharData();
     const source = await readProfileSource();
     const worldClass = await classifyWorld(userHint);
-    if (getCharKey() !== charKey || (await readProfileSource()).fingerprint !== source.fingerprint) return null;
+    if (getCharKey() !== charKey || (await readProfileSource()).fingerprint !== source.fingerprint || getCharData() !== data) return null;
     const hasCachedProfile = !!getCachedProfileSummary(source);
     const prompt = isMove
         ? buildHouseMovePrompt('', worldClass, data.house.current, lang, hasCachedProfile)
         : buildAddressGeneratePrompt('', worldClass, userHint, lang, hasCachedProfile);
     const card = parseJSON(await callAI(prompt));
-    if (getCharKey() !== charKey || (await readProfileSource()).fingerprint !== source.fingerprint) return null;
+    if (getCharKey() !== charKey || (await readProfileSource()).fingerprint !== source.fingerprint || getCharData() !== data) return null;
     if (!card) return null;
     card._worldClass = worldClass;
     card._wealthTier = card.wealthTier || 'middle'; // 숨겨진 재산등급 — 어떤 카드 UI에도 안 보임
@@ -727,6 +755,7 @@ async function generateItemPool(spaceKey, isReroll = false) {
         count: plan.count, specialCount: plan.specialCount, countryHint: data.house.current?.location || '' };
 
     const result = parseJSON(await callAI(buildItemPoolPrompt('', worldClass, spaceKey, displayLabel, lang, opts)));
+        if (getCharData() !== data) return null;
     if (!result) return null;
     if (result.empty && pinned.length) return existing;
 
@@ -779,6 +808,7 @@ async function generateFoodList(subtype, isReroll = false) {
         count: plan.count, specialCount: plan.specialCount, countryHint: data.house.current?.location || '' };
 
     const result = parseJSON(await callAI(buildFoodListPrompt('', worldClass, subtype, lang, opts)));
+        if (getCharData() !== data) return null;
     if (!result) return null;
     if (result.empty && pinned.length) return existing;
 
@@ -898,6 +928,7 @@ async function checkForHiddenItemDiscovery(force = false) {
         console.log(`[${MODULE_NAME}] 발견 체크 실행 — 최근 ${DISCOVERY_READ_COUNT}개 메시지 분석 중...`, { recentText, worldClass, wealthHint, profileContext, recentTriggerNote });
 
         const result = parseJSON(await callAILight(buildDiscoveryCheckPrompt(recentText, worldClass, profileContext, wealthHint, houseCard?.location || '', excludeNames, recentTriggerNote, lang)));
+        if (getCharData() !== data) return null;
         console.log(`[${MODULE_NAME}] 발견 체크 결과:`, result);
         save(); // turnsSinceLastTrigger 증가분 저장
         if (!result?.triggered) { if (force) toastr.info('이번엔 트리거 안 됐어요 (정상 — 장면이 안 맞으면 그런 거예요)'); return; }
@@ -1547,6 +1578,7 @@ function showRoulettePopup() {
 function renderBody() {
     const body = document.getElementById('csr-content');
     if (!body) return;
+    document.body.classList.toggle('csr-st-theme', getSettings().appearance === 'st');
     refreshHeaderPoints();
     refreshHeaderInjectBadge();
     if (state.currentTab === 'house') {
@@ -1924,6 +1956,7 @@ function openFloat() {
             b.style.opacity = active ? '1' : '.5';
         });
         panel.style.background = ['items', 'shop'].includes(state.currentTab) ? CUTE.bg : DEED.bg;
+        panel.querySelector('#csr-tabs').style.background = panel.style.background;
     }
     syncTabAppearance();
     panel.querySelectorAll('.csr-tab-btn').forEach((btn) => btn.addEventListener('click', () => {
@@ -1957,6 +1990,7 @@ function renderSettingsTabInner() {
     const profileOpts = profiles.map((p) => `<option value="${esc(p.name)}" ${p.name === saved ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
 
     return `<div style="display:flex;flex-direction:column;gap:12px">
+        <label class="csr-theme-setting">확장 디자인<select id="csr-theme-choice"><option value="original" ${s.appearance!=='st'?'selected':''}>기존 디자인</option><option value="st" ${s.appearance==='st'?'selected':''}>실리테마 · 탭 디자인 고정</option></select></label>
         <div>
             <div style="font-size:11px;font-weight:800;color:${DEED.ink};margin-bottom:4px">연결 프로필 (선택 안 하면 현재 연결 + 로어북/챗 자동 포함)</div>
             <select id="csr-api-profile" style="width:100%;border:1px solid ${DEED.line};background:#fff;border-radius:10px;padding:8px 10px;font-size:12px;color:${DEED.ink};box-sizing:border-box">
@@ -1991,13 +2025,18 @@ function renderSettingsTabInner() {
             <div style="font-size:10px;color:${DEED.ink};opacity:.7;margin-top:3px">⏰ 1시간마다 자동으로 10P씩 적립됩니다 (앱을 꺼두었어도 다음 접속 시 경과 시간만큼 한꺼번에 적립).</div>
         </div>
         <div style="border-top:1px solid ${DEED.line};padding-top:10px;display:flex;flex-direction:column;gap:6px">
-            <button id="csr-clear-history-btn" style="width:100%;padding:9px;border:1px solid ${DEED.line};border-radius:12px;background:#fff;color:${DEED.ink};font-weight:800;font-size:12px;cursor:pointer">🗑 거주지 전체 리셋 (다시 집 생성 가능)</button>
-            <button id="csr-reset-btn" style="width:100%;padding:9px;border:1px solid ${DEED.line};border-radius:12px;background:#fff;color:${DEED.ink};font-weight:800;font-size:12px;cursor:pointer">🗑 데이터 초기화 (포인트는 보존)</button>
+            <button id="csr-clear-history-btn" style="width:100%;padding:9px;border:1px solid ${DEED.line};border-radius:12px;background:#fff;color:${DEED.ink};font-weight:800;font-size:12px;cursor:pointer">🗑 이 채팅방 거주지 리셋</button>
+            <button id="csr-reset-btn" style="width:100%;padding:9px;border:1px solid ${DEED.line};border-radius:12px;background:#fff;color:${DEED.ink};font-weight:800;font-size:12px;cursor:pointer">🗑 이 채팅방 데이터 초기화 (포인트 보존)</button>
             <button id="csr-full-wipe-btn" style="width:100%;padding:9px;border:1px solid ${DEED.stamp};border-radius:12px;background:#fff;color:${DEED.stamp};font-weight:800;font-size:11px;cursor:pointer">⚠️ 완전 삭제 (포인트 포함 — 확장 제거 전용)</button>
         </div>
     </div>`;
 }
 function bindSettingsTabInner() {
+    document.getElementById('csr-theme-choice')?.addEventListener('change', e => {
+        getSettings().appearance = e.target.value;
+        save();
+        document.body.classList.toggle('csr-st-theme', e.target.value === 'st');
+    });
     document.getElementById('csr-api-profile')?.addEventListener('change', (e) => {
         const s = getSettings(); s.selectedProfileName = e.target.value || null; save();
         toastr.success(e.target.value ? `"${e.target.value}" 프로필 선택됨` : '현재 연결 사용');
@@ -2021,42 +2060,23 @@ function bindSettingsTabInner() {
         const s = getSettings(); s.outputLanguage = e.target.value; save();
         toastr.success(e.target.value === 'en' ? 'Output language set to English' : '출력 언어가 한국어로 설정됐어요');
     });
-    document.getElementById('csr-clear-history-btn')?.addEventListener('click', async () => {
-        const { Popup, POPUP_RESULT } = SillyTavern.getContext();
-        const ok = await Popup.show.confirm('거주지 전체 리셋', '현재 집 정보와 거주 이력을 모두 삭제하고 "집 생성하기" 버튼을 다시 띄웁니다 (소지품/포인트는 그대로 유지). 진행할까요?');
-        if (ok === POPUP_RESULT.AFFIRMATIVE) {
-            getCharData().house.current = null;
-            getCharData().house.history = [];
-            save();
-            toastr.success('거주지 리셋 완료');
+    for (const [id, houseOnly] of [['csr-clear-history-btn', true], ['csr-reset-btn', false]]) {
+        document.getElementById(id)?.addEventListener('click', async () => {
+            const key = currentRoomKey();
+            if (!key) { toastr.warning('먼저 채팅방을 열어 주세요.'); return; }
+            const before = getCharData();
+            const { Popup, POPUP_RESULT } = SillyTavern.getContext();
+            const title = houseOnly ? '이 채팅방 거주지 리셋' : '이 채팅방 데이터 초기화';
+            const message = houseOnly ? '이 방의 집과 거주 이력을 지울까요? 소지품과 상점 기록은 유지돼요.'
+                : '이 방의 집, 소지품, 발견 기록, 상점 분석과 구매 기록을 지울까요? 포인트와 캐릭터 요약은 유지돼요.';
+            if (await Popup.show.confirm(title, message) !== POPUP_RESULT.AFFIRMATIVE) return;
+            if (currentRoomKey() !== key || getCharData() !== before) return;
+            resetCurrentRoom(houseOnly);
+            document.getElementById('csr-inject-summary')?.remove();
             renderBody();
-        }
-    });
-    document.getElementById('csr-reset-btn')?.addEventListener('click', async () => {
-        const { Popup, POPUP_RESULT } = SillyTavern.getContext();
-        const ok = await Popup.show.confirm('데이터 초기화', '모든 캐릭터의 거주지/소지품 데이터를 초기화합니다. 포인트와 설정(프로필/언어 등), 캐릭터 요약 캐시는 그대로 유지됩니다. 되돌릴 수 없습니다. 진행할까요?');
-        if (ok === POPUP_RESULT.AFFIRMATIVE) {
-            const s = getSettings();
-            // 캐시 요약만 따로 보존한 뒤 캐릭터별 데이터 전체 초기화 (게임 데이터만 날리고, 캐릭터
-            // 이해를 위한 메타정보인 캐시는 유지 — 다시 풀로 안 읽어도 되게)
-            const preservedSummaries = {};
-            for (const [key, charData] of Object.entries(s.perChar || {})) {
-                if (charData?.profileSummaryVersion === 2 && charData.characterProfileSummary) preservedSummaries[key] = {
-                    summary: charData.characterProfileSummary,
-                    fingerprint: charData.profileSourceFingerprint,
-                    selection: charData.profileLoreSelection,
-                    sourceId: charData.profileLoreSourceId,
-                };
-            }
-            s.perChar = {};
-            for (const [key, profile] of Object.entries(preservedSummaries)) {
-                s.perChar[key] = { house: { current: null, history: [] }, spaces: {}, pantry: null, fridge: null, discovery: { queue: [] }, secretCollection: { list: [] }, characterProfileSummary: profile.summary, profileSourceFingerprint: profile.fingerprint, profileLoreSelection: profile.selection, profileLoreSourceId: profile.sourceId, profileSummaryVersion: 2, updatedAt: Date.now() };
-            }
-            save();
-            toastr.success('데이터 초기화 완료 (포인트·캐시는 유지됨)');
-            renderBody();
-        }
-    });
+            toastr.success(title + ' 완료');
+        });
+    }
     document.getElementById('csr-full-wipe-btn')?.addEventListener('click', async () => {
         const { Popup, POPUP_RESULT } = SillyTavern.getContext();
         const ok = await Popup.show.confirm('완전 삭제', '포인트를 포함한 그남의 집의 모든 데이터를 완전히 삭제합니다. 확장을 제거하기 전에만 사용하세요. 되돌릴 수 없습니다. 정말 진행할까요?');

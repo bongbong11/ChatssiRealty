@@ -186,3 +186,16 @@ assert.equal(await run("generateHouse('', false)"), null);
 assert.equal(run('getCharData().house.current'), null);
 
 console.log('Weave Kit source and cache tests passed');
+
+context.chatId='original-room';
+run("Object.assign(getCharData(),{house:{current:{name:'legacy'},history:['old']},spaces:{desk:{}},shopRooms:{'chat:original-room':{items:[1]},'chat:other-room':{items:[2]}}})");
+run('resetCurrentRoom(true)');
+assert.equal(run('getCharData().house.current'),null);
+assert.ok(run('getCharData().spaces.desk'));
+assert.equal(run("getCharData().shopRooms['chat:original-room'].items[0]"),1);
+run('resetCurrentRoom(false)');
+assert.equal(run('getCharData().spaces.desk'),undefined);
+assert.equal(run('getCharData().shopRooms'),undefined);
+context.chatId='other-room';
+assert.equal(run('getCharData().house.current.name'),'legacy');
+assert.equal(run("getCharData().shopRooms['chat:other-room'].items[0]"),2);
