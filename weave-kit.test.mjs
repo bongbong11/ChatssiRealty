@@ -1,0 +1,180 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+const source = readFileSync(new URL('./index.js', import.meta.url), 'utf8')
+    .replace(/^import [^\n]+\n/m, '')
+    .replace(/^import \{[\s\S]*?\} from '\.\/prompts\.js';\s*/m, '')
+    .replace(/^import \{[^\n]+\} from '\.\/generation\.js';\s*/m, '')
+    .replace('export async function onActivate()', 'async function onActivate()')
+    .replace(/jQuery\(async \(\) => \{[\s\S]*$/, '');
+const char = { avatar: 'hero.png', name: 'Hero', description: '원본 설명', personality: '원본 성격', scenario: '원본 상황' };
+const settings = { weaveKit: { enabled: false }, chatssi_realestate: {
+    points: 100, lifetimePoints: 100, lastRefillAt: Date.now(), perChar: {},
+} };
+const context = {
+    extensionSettings: settings, characters: [char], characterId: 0, chatId: 'chat-a',
+    chat: [], name1: 'User', powerUserSettings: { persona_description: '페르소나 설명' },
+    getWorldInfoPrompt: async () => ({ worldInfoString: '일반 로어북' }), saveSettingsDebounced() {},
+};
+const sandbox = { window: {}, SillyTavern: { getContext: () => context }, structuredClone, console, Date, Math, Map, Set };
+vm.createContext(sandbox);
+vm.runInContext(source, sandbox);
+const run = (code) => vm.runInContext(code, sandbox);
+
+let profile = await run('readProfileSource()');
+assert.match(profile.sheet, /원본 설명/);
+assert.equal(profile.kit, null);
+assert.match(await run('buildManualContext()'), /원본 설명/);
+run("getCharData().characterProfileSummary = '출처가 없는 옛 요약'; getCharData().profileSummaryVersion = 2");
+sandbox.profile = profile;
+assert.equal(run('getCachedProfileSummary(profile)'), '출처가 없는 옛 요약');
+context.powerUserSettings.persona_description = '바뀐 페르소나';
+const personaChanged = await run('readProfileSource()');
+sandbox.personaChanged = personaChanged;
+assert.equal(run('getCachedProfileSummary(personaChanged)'), '');
+context.powerUserSettings.persona_description = '페르소나 설명';
+
+settings.weaveKit.enabled = true;
+let currentSheet = 'DESCRIPTION:\n위브 슬롯 설명\n\nPOST-HISTORY INSTRUCTIONS:\n위브 지침';
+let currentEntries = { 0: { comment: '성격', content: '위브 성격', disable: false },
+    1: { comment: '킨크', content: '비활성 항목', disable: true },
+    2: { comment: 'NPC', content: '위브 NPC', disable: false } };
+sandbox.weaveKitReaderSource = async () => ({ sheet: currentSheet, entries: currentEntries, book: '위브키트/slot-a', books: [] });
+profile = await run('readProfileSource()');
+assert.match(profile.sheet, /위브 슬롯 설명/);
+assert.doesNotMatch(profile.sheet, /원본 설명/);
+assert.match(profile.outletText, /위브 성격/);
+assert.match(profile.outletText, /위브 NPC/);
+assert.doesNotMatch(profile.outletText, /비활성 항목/);
+const contextText = await run('buildManualContext()');
+assert.match(contextText, /위브 지침/);
+assert.match(contextText, /페르소나 설명/);
+assert.match(contextText, /일반 로어북/);
+assert.doesNotMatch(contextText, /원본 설명/);
+
+sandbox.profile = profile;
+run("getCharData().characterProfileSummary = '슬롯 A 요약'; getCharData().profileSummaryVersion = 2");
+run(`getCharData().profileSourceFingerprint = '${profile.fingerprint}'`);
+assert.equal(run('getCachedProfileSummary(profile)'), '슬롯 A 요약');
+currentSheet = 'DESCRIPTION:\n수정된 슬롯 설명';
+assert.equal(run('getCachedProfileSummary(profile)'), '슬롯 A 요약');
+let changed = await run('readProfileSource()');
+sandbox.changed = changed;
+assert.equal(run('getCachedProfileSummary(changed)'), '');
+currentEntries[0].content = '수정된 성격';
+changed = await run('readProfileSource()');
+sandbox.changed = changed;
+assert.equal(run('getCachedProfileSummary(changed)'), '');
+const enabledFingerprint = changed.fingerprint;
+currentEntries[0].disable = true;
+changed = await run('readProfileSource()');
+assert.notEqual(changed.fingerprint, enabledFingerprint);
+context.powerUserSettings.persona_description = '다른 페르소나';
+assert.notEqual((await run('readProfileSource()')).fingerprint, changed.fingerprint);
+settings.weaveKit.enabled = false;
+changed = await run('readProfileSource()');
+sandbox.changed = changed;
+assert.match(changed.sheet, /원본 설명/);
+assert.equal(run('getCachedProfileSummary(changed)'), '');
+
+// A selected, non-triggered character lore entry is read without changing normal WI activation.
+let loreContent = '로어북에 옮겨 둔 인물 설정';
+sandbox.worldMock = { loadWorldInfo: async () => ({ entries: {
+    7: { comment: '인물 설정', content: loreContent, disable: false },
+    8: { comment: '숨긴 설정', content: '읽으면 안 됨', disable: true },
+} }) };
+run('loadWorldInfoModule = async () => worldMock');
+run("getCharData().profileLoreSourceId = 'original'; getCharData().profileLoreSelection = [{book:'인물 로어',uid:'7'},{book:'인물 로어',uid:'8'}]");
+profile = await run('readProfileSource()');
+assert.equal(profile.lore.length, 1);
+assert.match(await run('buildManualContext()'), /로어북에 옮겨 둔 인물 설정/);
+const beforeEdit = profile.fingerprint;
+loreContent = '수정된 인물 설정';
+profile = await run('readProfileSource()');
+assert.notEqual(profile.fingerprint, beforeEdit);
+sandbox.profile = profile;
+assert.equal(run('getCachedProfileSummary(profile)'), '');
+
+// A slot intentionally left blank must never be filled from the original card.
+settings.weaveKit.enabled = true;
+currentSheet = '';
+currentEntries = {};
+profile = await run('readProfileSource()');
+assert.equal(profile.sheet, '');
+assert.equal(profile.lore.length, 0, 'Another source mode must not reuse the old lore selection');
+assert.doesNotMatch(await run('buildManualContext()'), /원본 설명/);
+
+// The Connection Manager route receives the selected slot, not the original card.
+currentSheet = 'DESCRIPTION:\n연결 프로필용 슬롯';
+settings.chatssi_realestate.selectedProfileName = 'test';
+settings.connectionManager = { profiles: [{ id: 'p1', name: 'test' }] };
+let sent = '';
+context.ConnectionManagerRequestService = { sendRequest: async (_id, messages) => {
+    sent = messages[0].content; return '{"ok":true}';
+} };
+await run("callAI('집 생성 프롬프트')");
+assert.match(sent, /연결 프로필용 슬롯/);
+assert.doesNotMatch(sent, /원본 설명/);
+
+// The default SillyTavern route keeps its original prompt and native context path.
+settings.chatssi_realestate.selectedProfileName = null;
+let quietOptions;
+context.generateQuietPrompt = async (options) => { quietOptions = options; return '{"ok":true}'; };
+settings.weaveKit.enabled = false;
+await run("callAI('첫 집 생성 프롬프트')");
+assert.match(quietOptions.quietPrompt, /수정된 인물 설정/);
+settings.weaveKit.enabled = true;
+await run("callAI('기존 생성 프롬프트')");
+assert.equal(quietOptions.quietPrompt, '기존 생성 프롬프트');
+assert.equal(quietOptions.skipWIAN, false);
+
+// A reader error is not treated as an inactive Weave Kit session.
+sandbox.weaveKitReaderSource = async () => { throw new Error('위브 자료 읽기 실패'); };
+await assert.rejects(run('readProfileSource()'), /위브 자료 읽기 실패/);
+sandbox.weaveKitReaderSource = async () => ({ sheet: currentSheet, entries: currentEntries, book: '위브키트/slot-a', books: [] });
+
+// Initial house source picker offers active entries from linked books in both modes.
+char.data = { extensions: { world: '인물 로어' } };
+sandbox.worldMock = { world_info: { charLore: [] }, selected_world_info: '', METADATA_KEY: 'world',
+    loadWorldInfo: async (name) => {
+        assert.notEqual(name, '위브키트/slot-a', 'The virtual Weave book is not a real file');
+        return { entries: {
+            7: { comment: '인물 설정', content: '설정 본문', disable: false },
+            8: { comment: '비활성', content: '숨김', disable: true },
+        } };
+    } };
+run('loadWorldInfoModule = async () => worldMock');
+let pickerModal;
+let pickerHandlers;
+sandbox.document = { body: { appendChild(node) { pickerModal = node; } }, createElement() {
+    pickerHandlers = {};
+    return { style: {}, innerHTML: '', remove() {},
+        querySelector(selector) { return { addEventListener(_type, fn) { pickerHandlers[selector] = fn; } }; },
+        querySelectorAll() { return [{ dataset: { sourceIdx: '0' } }]; } };
+} };
+const openPicker = async () => {
+    const pending = run('chooseInitialProfileSources()');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.ok(pickerModal);
+    pickerHandlers['#csr-source-confirm']();
+    return pending;
+};
+settings.weaveKit.enabled = false;
+let picked = await openPicker();
+assert.equal(picked.sourceId, 'original');
+assert.equal(picked.selected[0].uid, '7');
+assert.match(pickerModal.innerHTML, /현재 캐릭터 카드/);
+settings.weaveKit.enabled = true;
+sandbox.weaveKitReaderSource = async () => ({ sheet: currentSheet, entries: currentEntries,
+    book: '위브키트/slot-a', books: ['인물 로어', '위브키트/slot-a'] });
+picked = await openPicker();
+assert.equal(picked.sourceId, '위브키트/slot-a');
+assert.match(pickerModal.innerHTML, /위브키트 현재 슬롯/);
+
+// An in-flight request from an old slot cannot write a house or summary.
+run("classifyWorld = async () => { weaveKitReaderSource = async () => ({sheet:'다른 슬롯',entries:{},book:'위브키트/slot-b',books:[]}); return {category:'REALISTIC'}; }");
+assert.equal(await run("generateHouse('', false)"), null);
+assert.equal(run('getCharData().house.current'), null);
+
+console.log('Weave Kit source and cache tests passed');

@@ -388,6 +388,56 @@ function spinRoulette(bet) {
 }
 
 // ─── AI 호출 ────────────────────────────────
+// 캐릭터 자료의 출처만 선택한다. 생성 프롬프트와 기존 로어북 발동 규칙은 그대로 둔다.
+function sourceFingerprint(value) {
+    const text = JSON.stringify(value);
+    let hash = 2166136261;
+    for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+    return (hash >>> 0).toString(36);
+}
+async function loadWorldInfoModule() { return import('/scripts/world-info.js'); }
+async function activeWeaveSource() {
+    const ctx = SillyTavern.getContext();
+    if (ctx.extensionSettings?.weaveKit?.enabled !== true || typeof globalThis.weaveKitReaderSource !== 'function') return null;
+    const char = ctx.characters?.[ctx.characterId];
+    let kit;
+    try { kit = await globalThis.weaveKitReaderSource(char); }
+    catch (error) { console.warn(`[${MODULE_NAME}] 위브키트 자료 조회 실패:`, error); throw error; }
+    if (!kit) return null; // OFF, no bound slot, or outlet not active: original card path.
+    if (typeof kit.sheet !== 'string' || !kit.entries || typeof kit.book !== 'string') throw new Error('위브키트 자료 형식이 올바르지 않아요.');
+    return kit;
+}
+async function selectedLoreEntries(keys) {
+    if (!Array.isArray(keys) || !keys.length) return [];
+    const world = await loadWorldInfoModule();
+    const names = [...new Set(keys.map((item) => item.book))];
+    const books = new Map(await Promise.all(names.map(async (name) => [name, await world.loadWorldInfo(name)])));
+    return keys.map(({ book, uid }) => {
+        const entry = books.get(book)?.entries?.[uid];
+        return entry && !entry.disable && typeof entry.content === 'string' && entry.content.trim()
+            ? { book, uid, title: entry.comment || book, content: entry.content } : null;
+    }).filter(Boolean);
+}
+async function readProfileSource(selection) {
+    const ctx = SillyTavern.getContext();
+    const char = ctx.characters?.[ctx.characterId];
+    const kit = await activeWeaveSource();
+    const entries = kit ? Object.values(kit.entries).filter((entry) => !entry.disable && typeof entry.content === 'string' && entry.content.trim()) : [];
+    const data = getCharData();
+    const sourceId = kit?.book || 'original';
+    const keys = selection ?? (data.profileLoreSourceId === sourceId ? data.profileLoreSelection : []) ?? [];
+    const lore = await selectedLoreEntries(keys);
+    const persona = ctx.powerUserSettings?.persona_description || '';
+    const sheet = kit ? kit.sheet : [char?.description, char?.personality, char?.scenario].filter(Boolean).join('\n');
+    const outletText = entries.map((entry) => `[${entry.comment || '분리 정보'}]\n${entry.content}`).join('\n\n');
+    const fingerprint = sourceFingerprint([getCharKey(), kit?.book || '', sheet, outletText, persona, lore]);
+    const cacheable = !(ctx.extensionSettings?.weaveKit?.enabled === true && typeof globalThis.weaveKitReaderSource !== 'function');
+    return { kit, sheet, outletText, outlets: entries, lore, fingerprint, persona, selection: keys, cacheable };
+}
+function selectedLoreText(source, existingText = '') {
+    return source.lore.filter((entry) => !existingText.includes(entry.content))
+        .map((entry) => `[${entry.book} · ${entry.title}]\n${entry.content}`).join('\n\n');
+}
 // 로어북(월드인포) — isDryRun=true로 호출해서 실제 생성 이벤트(WORLD_INFO_ACTIVATED 등)는
 // 안 발생시키고 텍스트만 가져옴. 현재 챗 내용 기준으로 키워드 매칭된 엔트리만 반영됨.
 // 챗히스토리는 매턴 바뀌니까 항상 새로 읽어야 함 — 캐싱 대상 아님.
@@ -406,10 +456,18 @@ async function fetchLorebookText(maxLen = 8000) {
 // 캐릭터시트/페르소나는 롤플 중 거의 안 바뀌므로, 집 생성할 때 한 번 압축 요약해서
 // data.characterProfileSummary로 캐싱해두고, 이후엔 그걸 재사용 (매번 풀로 다시 안 읽음).
 // 챗히스토리/로어북만 매턴 새로 읽으면 됨 (서사 따라 계속 쌓이니까).
-function getCachedProfileSummary() {
+function getCachedProfileSummary(source) {
     const data = getCharData();
     // Version 1 summaries may contain a relationship state that has since changed.
-    return data.profileSummaryVersion === 2 ? (data.characterProfileSummary || '') : '';
+    if (source?.cacheable && !source.kit && !source.selection.length && data.profileSummaryVersion === 2 &&
+        data.characterProfileSummary && !data.profileSourceFingerprint) {
+        // Existing non-Weave summaries have no signature yet. Bind them to today's
+        // source once; later sheet/persona edits will then invalidate them.
+        data.profileSourceFingerprint = source.fingerprint;
+        save();
+    }
+    return source?.cacheable && data.profileSummaryVersion === 2 && data.profileSourceFingerprint === source.fingerprint
+        ? (data.characterProfileSummary || '') : '';
 }
 // 프로필 선택 시: 직접 모은 컨텍스트(캐시 요약/캐릭터시트+페르소나, 로어북, 최근 챗) + 프롬프트를
 // ConnectionManager로 전송. 프로필 미선택 시: generateQuietPrompt로 ST가 로어북/AN/챗을 자동으로
@@ -418,23 +476,28 @@ async function buildManualContext() {
     const ctx = SillyTavern.getContext();
     const char = ctx.characters?.[ctx.characterId];
     const personaName = ctx.name1 || '';
-    const cachedProfile = getCachedProfileSummary();
+    const source = await readProfileSource();
+    const cachedProfile = getCachedProfileSummary(source);
+    const worldInfo = await fetchLorebookText(8000);
     // 캐시된 압축 요약이 있으면 그걸 쓰고, 없으면(아직 집 생성 전 등) 풀로 직접 읽음 — 부트스트랩 안전망
     const charBlock = cachedProfile
         ? `[캐릭터/페르소나 요약 (캐시됨)]\n${cachedProfile}`
         : (() => {
-            const charDesc = [char?.description, char?.personality, char?.scenario].filter(Boolean).join('\n').slice(0, 8000);
+            const charDesc = source.kit ? source.sheet : source.sheet.slice(0, 8000);
             const personaDesc = (ctx.powerUserSettings?.persona_description || '').slice(0, 4000);
             return [
                 charDesc ? `[캐릭터 시트]\n${charDesc}` : '',
+                source.outlets.length ? source.outlets.filter((entry) => !worldInfo.includes(entry.content))
+                    .map((entry) => `[${entry.comment || '분리 정보'}]\n${entry.content}`).join('\n\n') : '',
                 personaDesc ? `[페르소나: ${personaName}]\n${personaDesc}` : '',
             ].filter(Boolean).join('\n\n');
         })();
     const recentChat = (ctx.chat || []).slice(-(getSettings().chatHistoryCount || 30)).map((m) => `${m.is_user ? (personaName || '유저') : (char?.name || 'AI')}: ${m.mes}`).join('\n').slice(-12000);
-    const worldInfo = await fetchLorebookText(8000);
+    const selectedLore = cachedProfile ? '' : selectedLoreText(source, worldInfo + source.outletText);
     return [
         charBlock,
         worldInfo ? `[로어북]\n${worldInfo}` : '',
+        selectedLore ? `[집 생성 때 선택한 인물 자료]\n${selectedLore}` : '',
         recentChat ? `[최근 대화]\n${recentChat}` : '',
     ].filter(Boolean).join('\n\n');
 }
@@ -495,9 +558,11 @@ async function callAI(prompt) {
         }
     }
 
-    // 프로필 미선택 — 현재 연결 + ST 자동 컨텍스트(로어북/AN/챗)
+    // 프로필 미선택 — ST가 원래 붙이는 맥락은 유지. 선택한 비발동 로어북만 보충.
+    const source = await readProfileSource();
+    const extra = source.lore.length ? (getCachedProfileSummary(source) || selectedLoreText(source, await fetchLorebookText(8000))) : '';
     const result = await ctx.generateQuietPrompt({
-        quietPrompt: prompt,
+        quietPrompt: extra ? `[집 생성 때 선택한 인물 자료]\n${extra}\n\n${prompt}` : prompt,
         quietToLoud: true,
         skipWIAN: false,
     });
@@ -530,22 +595,24 @@ async function generateHouse(userHint, isMove) {
     const lang = getSettings().outputLanguage || 'ko';
     const charKey = getCharKey();
     const data = getCharData();
+    const source = await readProfileSource();
     const worldClass = await classifyWorld(userHint);
-    if (getCharKey() !== charKey) return null;
-    const hasCachedProfile = !!getCachedProfileSummary();
+    if (getCharKey() !== charKey || (await readProfileSource()).fingerprint !== source.fingerprint) return null;
+    const hasCachedProfile = !!getCachedProfileSummary(source);
     const prompt = isMove
         ? buildHouseMovePrompt('', worldClass, data.house.current, lang, hasCachedProfile)
         : buildAddressGeneratePrompt('', worldClass, userHint, lang, hasCachedProfile);
     const card = parseJSON(await callAI(prompt));
-    if (getCharKey() !== charKey) return null;
+    if (getCharKey() !== charKey || (await readProfileSource()).fingerprint !== source.fingerprint) return null;
     if (!card) return null;
     card._worldClass = worldClass;
     card._wealthTier = card.wealthTier || 'middle'; // 숨겨진 재산등급 — 어떤 카드 UI에도 안 보임
     delete card.wealthTier; // 보이는 필드에서는 제거
-    if (card.characterProfileSummary && !hasCachedProfile) {
+    if (card.characterProfileSummary && !hasCachedProfile && source.cacheable) {
         // Legacy summaries included transient relationship state; replace them once.
         data.characterProfileSummary = card.characterProfileSummary;
         data.profileSummaryVersion = 2;
+        data.profileSourceFingerprint = source.fingerprint;
     }
     delete card.characterProfileSummary; // 보이는 필드에서는 제거
     if (data.house.current) data.house.history.unshift(data.house.current);
@@ -805,11 +872,14 @@ async function checkForHiddenItemDiscovery(force = false) {
         const wealthHint = houseCard?._wealthTier ? `wealthTier=${houseCard._wealthTier}` : '';
         // 캐릭터/페르소나는 캐싱된 압축 요약 재사용(풀로 다시 안 읽음), 로어북은 서사 따라 계속
         // 쌓이니까 매턴 새로 읽음 — chatHistoryCount 설정과 무관하게 이 체크 전용으로 가볍게
-        const profileSummary = getCachedProfileSummary() || [
-            ctx.characters?.[ctx.characterId]?.description,
-            ctx.characters?.[ctx.characterId]?.personality,
-        ].filter(Boolean).join('\n').slice(0, 3000);
+        const source = await readProfileSource();
         const lorebookText = await fetchLorebookText(4000);
+        const freshOutlets = source.outlets.filter((entry) => !lorebookText.includes(entry.content))
+            .map((entry) => `[${entry.comment || '분리 정보'}]\n${entry.content}`).join('\n\n');
+        const profileSummary = getCachedProfileSummary(source) || (source.kit
+            ? [source.sheet, freshOutlets, selectedLoreText(source, lorebookText + source.outletText)].filter(Boolean).join('\n\n')
+            : [ctx.characters?.[ctx.characterId]?.description, ctx.characters?.[ctx.characterId]?.personality].filter(Boolean).join('\n'))
+            .slice(0, source.kit ? 12000 : 3000);
         const profileContext = [
             profileSummary ? `[캐릭터/페르소나 요약 (캐시됨)]\n${profileSummary}` : '',
             lorebookText ? `[로어북]\n${lorebookText}` : '',
@@ -1502,6 +1572,66 @@ function renderBody() {
     }
 }
 
+async function chooseInitialProfileSources() {
+    const ctx = SillyTavern.getContext();
+    const char = ctx.characters?.[ctx.characterId];
+    const identity = `${getCharKey()}|${ctx.chatId || ''}`;
+    if (ctx.extensionSettings?.weaveKit?.enabled === true && typeof globalThis.weaveKitReaderSource !== 'function') {
+        throw new Error('위브키트가 아직 로드되지 않았어요. 잠시 후 다시 눌러 주세요.');
+    }
+    const kit = await activeWeaveSource();
+    const world = await loadWorldInfoModule();
+    const characterKey = String(char?.avatar || '').replace(/\.[^/.]+$/, '');
+    const extraBooks = world.world_info?.charLore?.find((link) => link.name === characterKey)?.extraBooks || [];
+    const names = [...new Set([
+        char?.data?.extensions?.world,
+        ...(Array.isArray(extraBooks) ? extraBooks : []),
+        world.selected_world_info,
+        ctx.chatMetadata?.[world.METADATA_KEY],
+        ctx.powerUserSettings?.persona_description_lorebook,
+        ...(kit?.books || []),
+    ].filter((name) => typeof name === 'string' && name.trim() && !name.startsWith('위브키트/') && name !== kit?.book))];
+    const groups = await Promise.all(names.map(async (book) => {
+        const data = await world.loadWorldInfo(book);
+        if (!data?.entries) throw new Error(`연결 로어북을 읽지 못했어요: ${book}`);
+        return { book, entries: Object.entries(data.entries)
+            .filter(([, entry]) => !entry?.disable && typeof entry?.content === 'string' && entry.content.trim())
+            .map(([uid, entry]) => ({ book, uid, title: entry.comment || (Array.isArray(entry.key) ? entry.key.join(', ') : String(entry.key || '')) || uid })) };
+    }));
+    const choices = groups.flatMap((group) => group.entries);
+    const data = getCharData();
+    const previous = new Set((data.profileLoreSourceId === (kit?.book || 'original') ? data.profileLoreSelection || [] : [])
+        .map(({ book, uid }) => `${book}\u0000${uid}`));
+    const width = Math.min(370, window.innerWidth * 0.92);
+    const modal = document.createElement('div');
+    modal.id = 'csr-source-picker';
+    modal.style.cssText = `position:fixed;top:${Math.max(10, window.innerHeight * 0.1)}px;left:${Math.max(10, (window.innerWidth - width) / 2)}px;width:${width}px;box-sizing:border-box;max-height:80vh;display:flex;flex-direction:column;background:${DEED.bgCard};border-radius:16px;padding:17px;z-index:10902;box-shadow:0 8px 40px rgba(0,0,0,.4);font-family:system-ui;color:${DEED.ink}`;
+    let choiceIndex = 0;
+    modal.innerHTML = `<h3 style="font-size:14px;margin:0 0 6px">집 생성에 읽을 자료</h3>
+        <div style="font-size:11px;margin-bottom:11px">${kit ? '위브키트 현재 슬롯의 캐시트와 켜진 성격·킨크·NPC 정보를 읽어요.' : '현재 캐릭터 카드의 캐시트를 읽어요.'} 페르소나와 최근 대화는 기존대로 읽어요.</div>
+        <div style="font-size:11px;font-weight:800;margin-bottom:7px">연결 로어북에서 추가할 항목</div>
+        <div style="overflow-y:auto;min-height:0;flex:1;border:1px solid ${DEED.line};border-radius:9px;padding:8px">${groups.length ? groups.map((group) => `<div style="font-size:11px;font-weight:800;margin:8px 0 3px">${esc(group.book)}</div>${group.entries.length ? group.entries.map((entry) => `<label style="display:flex;gap:7px;align-items:start;font-size:11px;padding:3px 0;cursor:pointer"><input type="checkbox" data-source-idx="${choiceIndex++}" ${previous.has(`${entry.book}\u0000${entry.uid}`) ? 'checked' : ''}><span>${esc(entry.title)}</span></label>`).join('') : '<div style="font-size:10px;opacity:.6">활성 항목 없음</div>'}`).join('') : '<div style="font-size:11px;opacity:.6">연결된 로어북이 없어요.</div>'}</div>
+        <div style="font-size:10px;opacity:.6;margin-top:8px">선택한 항목은 첫 집 생성과 캐릭터 요약에 반영돼요.</div>
+        <div style="display:flex;gap:8px;margin-top:12px"><button id="csr-source-cancel" style="flex:1;padding:9px;border:1px solid ${DEED.line};border-radius:9px;background:#fff;color:${DEED.ink};cursor:pointer">취소</button><button id="csr-source-confirm" style="flex:1;padding:9px;border:none;border-radius:9px;background:${DEED.ink};color:${DEED.bg};font-weight:800;cursor:pointer">이 자료로 생성</button></div>`;
+    document.body.appendChild(modal);
+    return new Promise((resolve) => {
+        let settled = false;
+        const finish = (selection) => { if (settled) return; settled = true; modal.remove(); resolve(selection); };
+        modal.querySelector('#csr-source-cancel').addEventListener('click', () => finish(null));
+        modal.querySelector('#csr-source-confirm').addEventListener('click', async () => {
+            if (`${getCharKey()}|${SillyTavern.getContext().chatId || ''}` !== identity) { finish(null); toastr.warning('대화가 바뀌었어요. 다시 선택해 주세요.'); return; }
+            try {
+                if ((await activeWeaveSource())?.book !== kit?.book) {
+                    finish(null); toastr.warning('위브키트 적용 슬롯이 바뀌었어요. 다시 선택해 주세요.'); return;
+                }
+            } catch (error) { finish(null); toastr.error(`위브키트 자료 조회 실패: ${error.message}`); return; }
+            const selected = [...modal.querySelectorAll('[data-source-idx]:checked')]
+                .map((node) => choices[Number(node.dataset.sourceIdx)])
+                .filter(Boolean).map(({ book, uid }) => ({ book, uid }));
+            finish({ selected, sourceId: kit?.book || 'original' });
+        });
+    });
+}
 function bindHouseTab() {
     document.querySelectorAll('.csr-cat-chip').forEach((el) => el.addEventListener('click', () => {
         state.currentCategory = el.dataset.cat;
@@ -1513,8 +1643,14 @@ function bindHouseTab() {
         if (btn.disabled || houseLoadingByChar.has(charKey)) return;
         btn.disabled = true;
         const hint = document.getElementById('csr-ref-input')?.value || '';
-        showLoading('csr-deed-container', '짐을 싣고 새 집으로 가는 중...');
         try {
+            const choice = await chooseInitialProfileSources();
+            if (!choice) return;
+            const data = getCharData();
+            data.profileLoreSelection = choice.selected;
+            data.profileLoreSourceId = choice.sourceId;
+            save();
+            showLoading('csr-deed-container', '짐을 싣고 새 집으로 가는 중...');
             const card = await generateHouse(hint, false);
             if (!card && getCharKey() === charKey) toastr.error('생성에 실패했어요 (AI 응답을 JSON으로 해석하지 못함). 다시 시도하거나 콘솔(F12) 로그를 확인해보세요.');
         } catch (e) { toastr.error(`생성 실패: ${e.message}`); }
@@ -1856,11 +1992,16 @@ function bindSettingsTabInner() {
             // 이해를 위한 메타정보인 캐시는 유지 — 다시 풀로 안 읽어도 되게)
             const preservedSummaries = {};
             for (const [key, charData] of Object.entries(s.perChar || {})) {
-                if (charData?.profileSummaryVersion === 2 && charData.characterProfileSummary) preservedSummaries[key] = charData.characterProfileSummary;
+                if (charData?.profileSummaryVersion === 2 && charData.characterProfileSummary) preservedSummaries[key] = {
+                    summary: charData.characterProfileSummary,
+                    fingerprint: charData.profileSourceFingerprint,
+                    selection: charData.profileLoreSelection,
+                    sourceId: charData.profileLoreSourceId,
+                };
             }
             s.perChar = {};
-            for (const [key, summary] of Object.entries(preservedSummaries)) {
-                s.perChar[key] = { house: { current: null, history: [] }, spaces: {}, pantry: null, fridge: null, discovery: { queue: [] }, secretCollection: { list: [] }, characterProfileSummary: summary, profileSummaryVersion: 2, updatedAt: Date.now() };
+            for (const [key, profile] of Object.entries(preservedSummaries)) {
+                s.perChar[key] = { house: { current: null, history: [] }, spaces: {}, pantry: null, fridge: null, discovery: { queue: [] }, secretCollection: { list: [] }, characterProfileSummary: profile.summary, profileSourceFingerprint: profile.fingerprint, profileLoreSelection: profile.selection, profileLoreSourceId: profile.sourceId, profileSummaryVersion: 2, updatedAt: Date.now() };
             }
             save();
             toastr.success('데이터 초기화 완료 (포인트·캐시는 유지됨)');
