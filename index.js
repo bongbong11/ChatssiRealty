@@ -1,7 +1,7 @@
 /**
  * 🏠 그남의 집 v0.1 (구 챗씨부동산)
  * SillyTavern Extension
- * 거주지(주소/구조) + 소지품 인벤토리, 챗틀로얄 포인트 합산
+ * 거주지(주소/구조) + 소지품 인벤토리 + 자체 포인트
  */
 
 import { event_types } from '../../../events.js';
@@ -20,7 +20,6 @@ import {
 import { rememberItems, planBatch, selectUnique, finalizeBatch } from './generation.js';
 
 const MODULE_NAME = 'chatssi_realestate';
-const CHATLEROYAL_KEY = 'chatl_royal'; // 챗틀로얄 실제 모듈명 (확인됨)
 const BASE_POINTS = 1000;
 const REFILL_INTERVAL_MS = 1 * 60 * 60 * 1000; // 1시간
 const REFILL_AMOUNT = 10;
@@ -280,46 +279,30 @@ function checkRefill() {
         save();
     }
 }
-function getChatleRoyalPoints() {
-    try {
-        const ctx = SillyTavern.getContext();
-        const cr = ctx.extensionSettings?.[CHATLEROYAL_KEY];
-        if (cr && typeof cr.points === 'number') return cr.points;
-    } catch (e) { /* 챗틀로얄 없음 */ }
-    return 0;
-}
 function getTotalPoints() {
     checkRefill();
-    return getSettings().points + getChatleRoyalPoints();
+    return getSettings().points;
+}
+function addEasterEggPoints(input) {
+    const raw = String(input ?? '').trim();
+    if (!/^[1-9]\d*$/.test(raw)) return 0;
+    const amount = Number(raw);
+    checkRefill();
+    const s = getSettings();
+    if (!Number.isSafeInteger(amount) || !Number.isSafeInteger(s.points + amount) ||
+        !Number.isSafeInteger(s.lifetimePoints + amount)) return 0;
+    s.points += amount;
+    s.lifetimePoints += amount;
+    recordPointChange(s, amount, '숨은 포인트 추가');
+    save();
+    return amount;
 }
 function spendPoints(amount, label = '아이템 잠금 해제') {
     checkRefill();
     const s = getSettings();
     if (s.points >= amount) { s.points -= amount; recordPointChange(s, -amount, label); save(); return true; }
-    toastr.warning('자체 포인트가 부족해요. 챗틀로얄 포인트가 있다면 설정에서 동기화해보세요.');
+    toastr.warning('포인트가 부족해요.');
     return false;
-}
-// 챗틀로얄 포인트를 자체 포인트로 가져오기 — 전부가 아니라 원하는 만큼만 입력해서 가져옴
-function syncChatleRoyalPoints() {
-    const ctx = SillyTavern.getContext();
-    const cr = ctx.extensionSettings?.[CHATLEROYAL_KEY];
-    const available = (cr && typeof cr.points === 'number') ? cr.points : 0;
-    if (available <= 0) { toastr.info('가져올 챗틀로얄 포인트가 없어요'); return 0; }
-
-    const input = window.prompt(`챗틀로얄 보유 포인트: ${available}P\n가져올 만큼 입력하세요 (최대 ${available}):`, String(available));
-    if (input === null) return 0; // 취소
-    const amount = Math.floor(Number(input));
-    if (!Number.isFinite(amount) || amount <= 0) { toastr.warning('1 이상의 숫자를 입력해주세요'); return 0; }
-    if (amount > available) { toastr.warning(`최대 ${available}P까지만 가져올 수 있어요`); return 0; }
-
-    const s = getSettings();
-    s.points += amount;
-    s.lifetimePoints += amount;
-    recordPointChange(s, amount, '챗틀로얄 포인트 가져오기');
-    cr.points = available - amount;
-    save();
-    toastr.success(`챗틀로얄에서 ${amount}P 가져왔어요!`);
-    return amount;
 }
 
 // Only accept achievements sent by the installed MINIGAME iframe. Award values live here,
@@ -366,7 +349,7 @@ function pickRouletteOutcome() {
     }
     return ROULETTE_OUTCOMES[0];
 }
-// bet: 자체 보유 포인트(s.points) 기준 — 챗틀로얄에서 동기화 안 한 포인트는 베팅 대상 아님
+// bet: 그남의 집 자체 보유 포인트(s.points) 기준
 function spinRoulette(bet) {
     const s = getSettings();
     bet = Math.floor(bet);
@@ -1385,7 +1368,7 @@ function showPointHistoryPopup() {
         <div style="font-size:10px;opacity:.65;margin-bottom:12px">${today} · 그남의 집 자체 포인트 ${settings.points}P</div>
         <div style="display:flex;gap:8px;font-size:12px;font-weight:800;margin-bottom:14px"><span style="flex:1;color:#2e8b57">적립 +${earned}P</span><span style="flex:1;color:#c0392b">사용 -${spent}P</span><span style="flex:1">합계 ${earned - spent >= 0 ? '+' : ''}${earned - spent}P</span></div>
         ${entries.length ? entries.map((entry) => `<div style="display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid ${DEED.line};font-size:11px"><span style="min-width:0;overflow-wrap:anywhere">${esc(entry.label)} <span style="opacity:.55">${new Date(entry.timestamp).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}</span></span><b style="white-space:nowrap;color:${entry.delta > 0 ? '#2e8b57' : '#c0392b'}">${entry.delta > 0 ? '+' : ''}${entry.delta}P</b></div>`).join('') : '<div style="font-size:11px;opacity:.65;padding:8px 0">오늘 기록된 포인트 변동이 없어요.</div>'}
-        <div style="font-size:10px;opacity:.55;margin-top:12px">이 기능을 설치한 뒤의 변동부터 기록됩니다. 챗틀로얄 포인트는 가져올 때 기록돼요.</div>`;
+        <div style="font-size:10px;opacity:.55;margin-top:12px">이 기능을 설치한 뒤의 변동부터 기록됩니다.</div>`;
     document.body.appendChild(popup);
     popup.querySelector('#csr-point-history-close')?.addEventListener('click', () => popup.remove());
 }
@@ -1818,6 +1801,55 @@ function makeDraggable(panel, handle) {
     document.addEventListener('touchend', up);
 }
 
+// 숨은 기능: 상단 집 아이콘을 4초 안에 5번 누르고 PIN 1111을 입력한다.
+function showHouseEasterEgg() {
+    if (document.getElementById('csr-house-easter-egg')) return;
+    const width = Math.min(300, window.innerWidth * 0.9);
+    const modal = document.createElement('div');
+    modal.id = 'csr-house-easter-egg';
+    modal.style.cssText = `position:fixed;top:${Math.max(10, window.innerHeight * 0.2)}px;left:${Math.max(10, (window.innerWidth - width) / 2)}px;width:${width}px;box-sizing:border-box;background:${DEED.bgCard};border-radius:16px;padding:18px;z-index:10905;box-shadow:0 8px 40px rgba(0,0,0,.4);font-family:system-ui;color:${DEED.ink}`;
+    const close = () => modal.remove();
+    let redeemed = false;
+    const renderStep = (amountStep = false) => {
+        modal.innerHTML = `<div style="font-size:14px;font-weight:800;margin-bottom:10px">${amountStep ? '추가할 포인트' : '비밀번호'}</div>
+            <input id="csr-easter-input" type="${amountStep ? 'text' : 'password'}" inputmode="numeric" autocomplete="off" placeholder="${amountStep ? '포인트 입력' : '비밀번호 입력'}" style="box-sizing:border-box;width:100%;padding:9px;border:1px solid ${DEED.line};border-radius:9px;font-size:13px;color:${DEED.ink}">
+            <div style="display:flex;gap:8px;margin-top:12px"><button id="csr-easter-cancel" style="flex:1;padding:9px;border:1px solid ${DEED.line};border-radius:9px;background:#fff;color:${DEED.ink};cursor:pointer">취소</button><button id="csr-easter-submit" style="flex:1;padding:9px;border:none;border-radius:9px;background:${DEED.ink};color:${DEED.bg};font-weight:800;cursor:pointer">확인</button></div>`;
+        const input = modal.querySelector('#csr-easter-input');
+        const submit = () => {
+            if (!amountStep) {
+                if (input.value !== '1111') { input.value = ''; toastr.warning('비밀번호가 맞지 않아요.'); return; }
+                renderStep(true);
+                return;
+            }
+            if (redeemed) return;
+            const amount = addEasterEggPoints(input.value);
+            if (!amount) { toastr.warning('추가할 포인트를 양의 정수로 입력해 주세요.'); return; }
+            redeemed = true;
+            close();
+            refreshHeaderPoints();
+            if (state.isPanelOpen && state.currentTab === 'settings') renderBody();
+            toastr.success(`포인트 +${amount}P`);
+        };
+        modal.querySelector('#csr-easter-cancel').addEventListener('click', close);
+        modal.querySelector('#csr-easter-submit').addEventListener('click', submit);
+        input.addEventListener('keydown', (event) => { if (event.key === 'Enter') submit(); });
+        input.focus();
+    };
+    document.body.appendChild(modal);
+    renderStep();
+}
+function bindHouseEasterEgg() {
+    const icon = document.getElementById('csr-house-icon');
+    let taps = [];
+    icon?.addEventListener('click', () => {
+        if (document.getElementById('csr-house-easter-egg')) return;
+        const now = Date.now();
+        taps = taps.filter((time) => now - time <= 4000);
+        taps.push(now);
+        if (taps.length >= 5) { taps = []; showHouseEasterEgg(); }
+    });
+}
+
 // ─── 패널 ───────────────────────────────────
 function injectCSS() {
     if (document.getElementById('csr-styles')) return;
@@ -1838,7 +1870,7 @@ function injectCSS() {
 function createFloatingPanel() {
     return `<div id="csr-float" style="position:fixed;top:60px;right:20px;width:min(420px,95vw);height:80vh;background:${DEED.bg};border:2px solid ${DEED.ink};border-radius:6px;box-shadow:0 4px 30px rgba(0,0,0,.4);z-index:9997;display:flex;flex-direction:column;resize:both;overflow:hidden;min-width:300px;min-height:360px;font-family:system-ui,sans-serif">
         <div id="csr-drag-handle" style="background:${DEED.ink};padding:10px 12px;display:flex;align-items:center;gap:10px;cursor:move;flex-shrink:0;user-select:none">
-            <span style="font-size:16px">🏠</span>
+            <button id="csr-house-icon" type="button" aria-label="집" style="border:none;background:none;padding:0;font-size:16px;line-height:1;color:inherit;cursor:pointer">🏠</button>
             <div style="flex:1;font-weight:800;color:${DEED.bg};font-size:13px">그남의 집</div>
             <button id="csr-header-inject-btn" style="font-weight:700;font-size:11px;color:${DEED.bg};background:rgba(255,255,255,.1);border:none;border-radius:8px;padding:3px 9px;cursor:pointer">📡 0</button>
             <button id="csr-header-roulette-btn" title="포인트 룰렛" style="font-weight:700;font-size:12px;color:${DEED.bg};background:rgba(255,255,255,.1);border:none;border-radius:8px;padding:3px 7px;cursor:pointer">🎰</button>
@@ -1863,6 +1895,7 @@ function openFloat() {
     document.body.insertAdjacentHTML('beforeend', createFloatingPanel());
     const panel = document.getElementById('csr-float');
     makeDraggable(panel, document.getElementById('csr-drag-handle'));
+    bindHouseEasterEgg();
     document.getElementById('csr-close')?.addEventListener('click', closeFloat);
     document.getElementById('csr-header-inject-btn')?.addEventListener('click', showInjectionSummaryPanel);
     document.getElementById('csr-header-roulette-btn')?.addEventListener('click', showRoulettePopup);
@@ -1887,6 +1920,7 @@ function openFloat() {
 function closeFloat() {
     document.getElementById('csr-float')?.remove();
     document.getElementById('csr-point-history-popup')?.remove();
+    document.getElementById('csr-house-easter-egg')?.remove();
     state.isPanelOpen = false;
     if (_headerPointsInterval) { clearInterval(_headerPointsInterval); _headerPointsInterval = null; }
 }
@@ -1897,7 +1931,6 @@ function renderSettingsTabInner() {
     const ctx = SillyTavern.getContext();
     const s = getSettings();
     const own = s.points;
-    const cr = getChatleRoyalPoints();
     const profiles = ctx.extensionSettings?.['connectionManager']?.profiles || [];
     const saved = s.selectedProfileName || '';
     const profileOpts = profiles.map((p) => `<option value="${esc(p.name)}" ${p.name === saved ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
@@ -1933,9 +1966,8 @@ function renderSettingsTabInner() {
             </select>
         </div>
         <div style="border-top:1px solid ${DEED.line};padding-top:10px">
-            <div style="font-size:12px;color:${DEED.ink}">보유 포인트: <b>${own}P</b>${cr ? ` (+ 챗틀로얄 ${cr}P 동기화 가능)` : ''}</div>
+            <div style="font-size:12px;color:${DEED.ink}">보유 포인트: <b>${own}P</b></div>
             <div style="font-size:10px;color:${DEED.ink};opacity:.7;margin-top:3px">⏰ 1시간마다 자동으로 10P씩 적립됩니다 (앱을 꺼두었어도 다음 접속 시 경과 시간만큼 한꺼번에 적립).</div>
-            <button id="csr-sync-btn" style="width:100%;margin-top:8px;padding:9px;border:none;border-radius:12px;background:${CUTE.lav};color:${CUTE.text};font-weight:800;font-size:12px;cursor:pointer">🔄 챗틀로얄 포인트 동기화</button>
         </div>
         <div style="border-top:1px solid ${DEED.line};padding-top:10px;display:flex;flex-direction:column;gap:6px">
             <button id="csr-clear-history-btn" style="width:100%;padding:9px;border:1px solid ${DEED.line};border-radius:12px;background:#fff;color:${DEED.ink};font-weight:800;font-size:12px;cursor:pointer">🗑 거주지 전체 리셋 (다시 집 생성 가능)</button>
@@ -1967,10 +1999,6 @@ function bindSettingsTabInner() {
     document.getElementById('csr-lang')?.addEventListener('change', (e) => {
         const s = getSettings(); s.outputLanguage = e.target.value; save();
         toastr.success(e.target.value === 'en' ? 'Output language set to English' : '출력 언어가 한국어로 설정됐어요');
-    });
-    document.getElementById('csr-sync-btn')?.addEventListener('click', () => {
-        syncChatleRoyalPoints();
-        renderBody();
     });
     document.getElementById('csr-clear-history-btn')?.addEventListener('click', async () => {
         const { Popup, POPUP_RESULT } = SillyTavern.getContext();
