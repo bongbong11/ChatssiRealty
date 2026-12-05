@@ -1586,7 +1586,7 @@ async function chooseInitialProfileSources() {
     const names = [...new Set([
         char?.data?.extensions?.world,
         ...(Array.isArray(extraBooks) ? extraBooks : []),
-        world.selected_world_info,
+        ...(Array.isArray(world.selected_world_info) ? world.selected_world_info : [world.selected_world_info]),
         ctx.chatMetadata?.[world.METADATA_KEY],
         ctx.powerUserSettings?.persona_description_lorebook,
         ...(kit?.books || []),
