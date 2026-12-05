@@ -1,4 +1,4 @@
-export const profileFields = ['world','means','tastes','consumption','dailyLife','acquisition','recipientContext','spendingEstimate','selectionEstimate','accessEstimate','unknowns'];
+export const profileFields = ['characterFit','personalityKeywords','personaFit','world','means','tastes','consumption','dailyLife','acquisition','recipientContext','spendingEstimate','selectionEstimate','accessEstimate','unknowns'];
 export const itemFields = ['status','reason','name','emoji','brand','conceptKey','acquiredAt','place','method','price','tmi','storage','intendedUse','plainDefinition'];
 
 export function format(fields) {
@@ -12,6 +12,8 @@ Preserve explicit setting differences. Do not assume that a familiar country imp
 Keep observed facts in the descriptive fields. Combine partial clues across sources into tentative shopping estimates even when direct confirmation is missing. In each estimate give a plausible tendency and its brief supporting clue; leave it empty when there is no relevant clue.
 Do not treat unintroduced inventory or shop records as established roleplay events.
 EXTRACT
+characterFit, personaFit: For the character and the persona respectively, record their stated gender and only explicitly established physical details relevant to product fit, in one short line each. Keep the two people separate. Do not infer anatomy from gender, names, pronouns or personality.
+personalityKeywords: Up to three short keywords for the character's stable personality, supported by the supplied material.
 world: Era, country, cultures, languages, technology, supernatural elements, social conditions, and economic or distribution conditions. Record what makes objects common or scarce locally.
 means: Economic resources, living standard, and practical spending limits. Do not equate occupation or social status alone with wealth.
 tastes: Supported preferences, hobbies, interests, and dislikes relevant to possessions.
@@ -38,6 +40,7 @@ Respect established character and world facts. For current location, time, acces
 Unintroduced inventory and shop records are exclusion references, not proof of events in the roleplay.
 Choose a fresh concept within the assigned category. Use a shopping estimate only if it naturally helps with this draw's choice, cost or sourcing; a draw may use none. Avoid reusing a profile example as a default gift. Explicit facts take precedence. Never narrate an estimate as established character history.
 ASSIGNED CONDITIONS
+For recipient=self the user of the object is the character; for recipient=persona it is the persona. Keep their profiles separate. A glossary note may explain a product's general function; the story and intendedUse must not attribute unestablished anatomy to the recipient. If a plausible use for the assigned recipient requires an unsupported anatomical assumption, return incompatible. Do not invent a different beneficiary.
 Follow the supplied recipient, rarity, category, adultProduct flag, and outputLanguage. Do not change these assignments. Rarity describes how distinctive the object is in this character's life. It does not guarantee high monetary value, affection, relationship progress, or a major event. Match scale and acquisition cost to the character's means.
 OBJECT
 Leave plainDefinition empty by default. Add a one-sentence glossary note only when a reader unfamiliar with the field would struggle to tell what the object does from its display name, such as an obscure adult product term or an invented in-world name. Skip the note for self-explanatory names, even in these categories. Leave the owner's plans to intendedUse.
