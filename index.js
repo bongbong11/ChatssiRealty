@@ -1139,7 +1139,7 @@ function renderHouseTab() {
     return `
     <div style="padding:14px">
         <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">
-            ${WORLD_CATS.map((c) => `<div class="csr-cat-chip" data-cat="${esc(c)}" style="flex:none;padding:7px 12px;border-radius:999px;background:${c === state.currentCategory ? DEED.ink : '#fff'};color:${c === state.currentCategory ? DEED.bg : DEED.ink};border:1px solid ${DEED.line};font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap">${esc(c)}</div>`).join('')}
+            ${WORLD_CATS.map((c) => `<div class="csr-cat-chip" aria-pressed="${c === state.currentCategory}" data-cat="${esc(c)}" style="flex:none;padding:7px 12px;border-radius:999px;background:${c === state.currentCategory ? DEED.ink : '#fff'};color:${c === state.currentCategory ? DEED.bg : DEED.ink};border:1px solid ${DEED.line};font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap">${esc(c)}</div>`).join('')}
         </div>
         <input id="csr-ref-input" style="width:100%;border:1px solid ${DEED.line};background:#fff;border-radius:10px;padding:10px 12px;font-size:12px;color:${DEED.ink};margin-bottom:10px;box-sizing:border-box" placeholder="예: 뉴욕 맨하탄 · 조선 한성 · 해리포터-런던 · 비워두면 자동">
         ${!hasHouse ? `<button id="csr-generate-btn" ${loadingMessage ? 'disabled' : ''} style="width:100%;padding:12px;border:none;border-radius:12px;background:${DEED.ink};color:${DEED.bg};font-weight:800;font-size:13px;cursor:pointer;margin-bottom:16px">집 생성하기</button>` : ''}
@@ -1150,7 +1150,7 @@ function renderItemsTab() {
     return `
     <div style="padding:14px">
         <div style="display:grid;grid-template-columns:repeat(4, 1fr);gap:6px;padding-bottom:10px">
-            ${SPACES.map((s) => { const d = getSpaceDisplay(s.key); return `<div class="csr-space-chip" data-space="${s.key}" style="display:flex;align-items:center;justify-content:center;gap:4px;line-height:1.4;padding:7px 6px;border-radius:999px;background:${s.key === state.currentSpace ? CUTE.lav : '#fff'};color:${CUTE.text};font-size:10px;font-weight:800;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span style="font-size:13px;flex-shrink:0">${esc(d.emoji)}</span><span style="overflow:hidden;text-overflow:ellipsis">${esc(d.label)}</span></div>`; }).join('')}
+            ${SPACES.map((s) => { const d = getSpaceDisplay(s.key); return `<div class="csr-space-chip" aria-pressed="${s.key === state.currentSpace}" data-space="${s.key}" style="display:flex;align-items:center;justify-content:center;gap:4px;line-height:1.4;padding:7px 6px;border-radius:999px;background:${s.key === state.currentSpace ? CUTE.lav : '#fff'};color:${CUTE.text};font-size:10px;font-weight:800;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span style="font-size:13px;flex-shrink:0">${esc(d.emoji)}</span><span style="overflow:hidden;text-overflow:ellipsis">${esc(d.label)}</span></div>`; }).join('')}
         </div>
         <div id="csr-tab2-body"></div>
     </div>`;
