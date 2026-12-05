@@ -18,7 +18,7 @@ async function runScenario(tabAtCompletion) {
         if (!elements.has(id)) elements.set(id, { disabled: false, innerHTML: '', value: '', handlers: {}, addEventListener(type, fn) { this.handlers[type] = fn; } });
         return elements.get(id);
     };
-    const appContext = { extensionSettings: {}, characters: [{ avatar: 'a' }], characterId: 0 };
+    const appContext = { extensionSettings: {}, characters: [{ avatar: 'a' }], characterId: 0, saveSettingsDebounced() {} };
     const sandbox = {
         window: {}, structuredClone, console, Map,
         SillyTavern: { getContext: () => appContext },
@@ -30,11 +30,12 @@ async function runScenario(tabAtCompletion) {
     vm.runInContext(source, sandbox);
     let renderCount = 0;
     sandbox.onRender = () => { renderCount++; };
-    vm.runInContext('generateHouse = async () => { await pending; return {}; }; renderBody = () => onRender(); state.isPanelOpen = true; state.currentTab = "house";', sandbox);
+    vm.runInContext('chooseInitialProfileSources = async () => ({selected:[],sourceId:"original"}); generateHouse = async () => { await pending; return {}; }; renderBody = () => onRender(); state.isPanelOpen = true; state.currentTab = "house";', sandbox);
     element('csr-generate-btn'); element('csr-ref-input'); element('csr-deed-container'); element('csr-content');
     vm.runInContext('bindHouseTab()', sandbox);
     const button = element('csr-generate-btn');
     const first = button.handlers.click({ currentTarget: button });
+    await Promise.resolve();
     assert.match(element('csr-deed-container').innerHTML, /csr-moving-truck/);
     assert.match(vm.runInContext('renderHouseTab()', sandbox), /짐을 싣고 새 집으로 가는 중/);
     button.disabled = false; // Simulate the tab rebuilding the button mid-request.
