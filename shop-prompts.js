@@ -61,12 +61,10 @@ Exclude existing and previously generated objects in the supplied exclusion reco
 
 const adult = `ADULT-PRODUCT GENERATION
 Generate one product designed specifically for erotic or sexual use by adults. The object's design or intendedUse must make that purpose clear, including for furniture and fictional products. An adult owner, pregnancy, medical care or general comfort alone does not qualify.
-Draw from a broad range of adult products, from familiar everyday categories to less familiar and specialized ones.
-Do not narrow the selection to mild substitutes, lingerie, massage products, or vaguely suggestive accessories. Do not overcorrect by making every result extreme, obscure, or deliberately shocking.
-Choose according to the character, recipient, setting, assigned category, and previous results. Familiarity, specialization, monetary price, and rarity are separate qualities.
+The draw has already selected the exact itemType. Generate that product and no substitute. Use the profile, recipient, rarity and setting to choose its specific design and acquisition story. If genuinely impossible, return incompatible.
 Use the object's accurate, recognizable name. For fictional settings, create a setting-appropriate equivalent or original design without disguising its adult purpose.
 Keep the description focused on the product's identity, distinctive features, and acquisition story. A step-by-step usage guide is unnecessary.
-Vary function, shape, material, craftsmanship, operation and portability. Clothing and accessories are valid, but must not replace the wider range of adult-use objects.
+Vary shape, material, craftsmanship and operation while preserving the assigned product's defining function.
 Explain the use and effect of an unfamiliar design simply and consistently. Detailed engineering is unnecessary. Missing information is room for modest invention. Do not merely rename a modern product with fantasy adjectives.
 In disrupted economies consider surviving stock, sanitation, durability, repairability and access to necessary supplies.
 An adult-use object need not have been purchased with money, obtained from a specialist shop, or acquired secretly. Do not automatically portray the character as embarrassed, intensely desirous, romantically committed, or preparing an imminent encounter.

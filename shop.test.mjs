@@ -12,6 +12,13 @@ test('paid tiers, adult mode and usable flat records',async()=>{
     const result=await structured('p',itemFields,async()=>'bad',async()=>{repairs++;return '{"name":"책","tmi":"헌책방에서 샀다.","price":4}';},s=>{try{return JSON.parse(s);}catch{return null;}},()=>{},r=>r.name&&r.tmi);
     assert.equal(repairs,1);assert.equal(result.price,'4');assert.equal(result.brand,'');
 });
+test('adult lottery selects the exact item type before generation',t=>{
+    const random=t.mock.method(Math,'random',()=>0.00499);
+    for(const cost of [50,150,300,500,1000])assert.equal(draw(cost,'self',true).itemType,'open-cup bra');
+    random.mock.mockImplementation(()=>0.005);
+    assert.equal(draw(50,'self',true).adultProduct,false);
+    assert.equal(draw(1000,'self',true).itemType,'open-cup bra');
+});
 test('latest enabled block and narrative-only injection',()=>{
     const ctx={chat:[{mes:'[a]old[/a]'},{mes:'[a]new[/a]'},{is_user:true,mes:'[a]user[/a]'}]};
     assert.equal(latestInfo(ctx,[{start:'[a]',end:'[/a]'}]),'[a]new[/a]');
@@ -59,7 +66,8 @@ test('shop draws charge once, pending save, injection, deletion and chat change 
     attempt();
     for(let i=0;i<2;i++){resolveRequest('{"name":"임산부 리클라이너","tmi":"휴식용 의자"}');await tick();}
     assert.equal(attempts.length,2);
-    for(const key of ['adultProduct','recipient','category','rarity'])assert.equal(attempts[1][key],attempts[0][key]);
+    assert.ok(attempts[0].itemType);
+    for(const key of ['adultProduct','recipient','category','rarity','itemType'])assert.equal(attempts[1][key],attempts[0][key]);
     assert.equal(attempts[1].previousAttempt.rejectedName,'임산부 리클라이너');
     assert.equal(shop.items().length,0);assert.equal(settings.points,1950);
 });
