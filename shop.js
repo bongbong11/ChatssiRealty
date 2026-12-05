@@ -113,7 +113,7 @@ export function createShop(api) {
         popup(r,(item.emoji||'📦')+' '+item.name,html,pending?[['목록에 저장하기',()=>{
             if(r.pending!==item)return;
             r.items.unshift(item);delete r.pending;save();refresh();
-        }]]:[[item.injected?'주입 해제':'📡 롤플에 주입',()=>{item.injected=!item.injected;save();refresh();}]],pending?'gift-result':'gift-record',item.plainDefinition||item.intendedUse);
+        }]]:[[item.injected?'주입 해제':'📡 롤플에 주입',()=>{item.injected=!item.injected;save();refresh();}]],pending?'gift-result':'gift-record',item.plainDefinition);
     }
     async function run(r,cost) {
         if(locks.has(r)||room()!==r)return;
