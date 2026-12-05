@@ -60,7 +60,7 @@ DUPLICATES
 Exclude existing and previously generated objects in the supplied exclusion records. A renamed, translated, recolored, or minimally altered version of the same object is still a duplicate. Seek a meaningfully different object or use. Write a short, stable English conceptKey describing the specific object concept.`;
 
 const adult = `ADULT-PRODUCT GENERATION
-Generate one adult-use object for the assigned recipient, consistent with the established adult characters and setting.
+Generate one product designed specifically for erotic or sexual use by adults. The object's design or intendedUse must make that purpose clear, including for furniture and fictional products. An adult owner, pregnancy, medical care or general comfort alone does not qualify.
 Draw from a broad range of adult products, from familiar everyday categories to less familiar and specialized ones.
 Do not narrow the selection to mild substitutes, lingerie, massage products, or vaguely suggestive accessories. Do not overcorrect by making every result extreme, obscure, or deliberately shocking.
 Choose according to the character, recipient, setting, assigned category, and previous results. Familiarity, specialization, monetary price, and rarity are separate qualities.
