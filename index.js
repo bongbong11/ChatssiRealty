@@ -19,6 +19,23 @@ import {
 } from './prompts.js';
 import { rememberItems, planBatch, selectUnique, finalizeBatch } from './generation.js';
 
+import { createShop } from './shop.js';
+import { injection as giftInjection } from './shop-prompts.js';
+
+let giftShop;
+function getGiftShop() {
+    return giftShop ??= createShop({
+        ctx: () => SillyTavern.getContext(), charData: getCharData, settings: getSettings,
+        save, esc, parse: parseJSON, light: callAILight,
+        analyzeRequest: async prompt => callAILight((await buildManualContext(true)) + '\n\n' + prompt),
+        allItems: gatherAllItems, unique: selectUnique, points: getTotalPoints,
+        record: recordPointChange, remember: rememberItems, uid, ooc: isOOCOnly,
+        refresh() {
+            if (state.currentTab === 'shop' && state.isPanelOpen) renderBody();
+            else { refreshHeaderPoints(); refreshHeaderInjectBadge(); }
+        },
+    });
+}
 const MODULE_NAME = 'chatssi_realestate';
 const BASE_POINTS = 1000;
 const REFILL_INTERVAL_MS = 1 * 60 * 60 * 1000; // 1시간
@@ -134,7 +151,7 @@ function setInnerHTML(id, html) {
 // setExtensionPrompt(position/depth)는 Post-History Instructions보다 앞에 끼어들 수 있어서
 // (다른 확장 로그에서 PME가 generate_interceptor 쓰는 걸 확인) 우리도 생성 직전 chat 배열을
 // 직접 건드리는 인터셉터 방식으로 전환 — 이러면 PHI를 포함해 진짜로 모든 것보다 뒤에 들어감.
-function collectActiveInjectionText() {
+function collectActiveInjectionText(type) {
     const data = getCharData();
     const parts = [];
     for (const spaceKey of Object.keys(data.spaces || {})) {
@@ -156,6 +173,10 @@ function collectActiveInjectionText() {
     for (const it of data.secretCollection?.list || []) {
         if (it.injected) parts.push(buildItemInjectionText(it));
     }
+    if (type !== 'quiet') {
+        const gifts = getGiftShop().active();
+        if (gifts.length) parts.push(giftInjection(gifts));
+    }
     return parts.join('\n\n');
 }
 // manifest.json의 "generate_interceptor": "csrGenerateInterceptor"가 이 이름으로 전역에서 찾음
@@ -165,7 +186,7 @@ function collectActiveInjectionText() {
 // 무시된 거였음 — 그래서 태그가 "아예 없었던" 것. 올바른 형태로 수정.
 window.csrGenerateInterceptor = function (chat, _contextSize, _abort, _type) {
     try {
-        const text = collectActiveInjectionText();
+        const text = collectActiveInjectionText(_type);
         console.log(`[${MODULE_NAME}] generate_interceptor 호출됨. chat 배열?`, Array.isArray(chat), '| 주입할 텍스트 있음?', !!text, '| 텍스트:', text);
         if (text && Array.isArray(chat)) {
             const personaName = SillyTavern.getContext()?.name1 || 'You';
@@ -455,12 +476,13 @@ function getCachedProfileSummary(source) {
 // 프로필 선택 시: 직접 모은 컨텍스트(캐시 요약/캐릭터시트+페르소나, 로어북, 최근 챗) + 프롬프트를
 // ConnectionManager로 전송. 프로필 미선택 시: generateQuietPrompt로 ST가 로어북/AN/챗을 자동으로
 // 섞어서 생성 (현재 연결 사용)
-async function buildManualContext() {
+async function buildManualContext(fullSource = false) {
     const ctx = SillyTavern.getContext();
     const char = ctx.characters?.[ctx.characterId];
     const personaName = ctx.name1 || '';
     const source = await readProfileSource();
-    const cachedProfile = getCachedProfileSummary(source);
+    const cachedProfile = fullSource ? '' : getCachedProfileSummary(source);
+    if (fullSource && !source.cacheable) throw Error('위브키트 자료가 준비된 뒤 다시 분석해 주세요.');
     const worldInfo = await fetchLorebookText(8000);
     // 캐시된 압축 요약이 있으면 그걸 쓰고, 없으면(아직 집 생성 전 등) 풀로 직접 읽음 — 부트스트랩 안전망
     const charBlock = cachedProfile
@@ -819,6 +841,7 @@ function gatherAllItems() {
     }
     for (const it of data.secretCollection?.list || []) if (it.name) items.push(it);
     for (const it of data.discovery?.queue || []) if (it.name) items.push(it);
+    items.push(...getGiftShop().items());
     return items;
 }
 async function checkForHiddenItemDiscovery(force = false) {
@@ -1396,6 +1419,7 @@ function getActiveInjections() {
     for (const it of data.secretCollection?.list || []) {
         if (it.injected) list.push({ label: `${safeEmoji(it.emoji)} ${it.name}`, kind: 'item', item: it });
     }
+    for (const item of getGiftShop().active()) list.push({ label: '🛍️ ' + item.name, kind: 'item', item });
     return list;
 }
 function refreshHeaderInjectBadge() {
@@ -1546,12 +1570,18 @@ function renderBody() {
         body.innerHTML = renderItemsTab();
         setInnerHTML('csr-tab2-body', renderTab2Body());
         bindItemsTab();
+    } else if (state.currentTab === 'shop') {
+        getGiftShop().render(body);
     } else if (state.currentTab === 'discovery') {
         body.innerHTML = `<div style="padding:14px">${renderDiscoveryTab()}</div>`;
         bindDiscoveryTab();
     } else if (state.currentTab === 'settings') {
         body.innerHTML = `<div style="padding:14px">${renderSettingsTabInner()}</div>`;
         bindSettingsTabInner();
+        const info = document.createElement('details');
+        info.className = 'csr-shop-info';
+        body.firstElementChild.append(info);
+        getGiftShop().bindInfo(info);
     }
 }
 
@@ -1880,6 +1910,7 @@ function createFloatingPanel() {
         <div id="csr-tabs" style="display:flex;border-bottom:1px solid ${DEED.line};flex-shrink:0">
             <button class="csr-tab-btn" data-tab="house" style="flex:1;background:none;border:none;border-bottom:2px solid ${DEED.ink};padding:9px 0;cursor:pointer;color:${DEED.ink};font-size:12px;font-weight:800">🏠 거주지</button>
             <button class="csr-tab-btn" data-tab="items" style="flex:1;background:none;border:none;border-bottom:2px solid transparent;padding:9px 0;cursor:pointer;color:${DEED.ink};opacity:.5;font-size:12px;font-weight:800">🧳 소지품</button>
+            <button class="csr-tab-btn" data-tab="shop" style="flex:1;background:none;border:none;border-bottom:2px solid transparent;padding:9px 0;cursor:pointer;color:${DEED.ink};opacity:.5;font-size:12px;font-weight:800">🛍️ 선물상점</button>
             <button class="csr-tab-btn" data-tab="discovery" style="flex:1;background:none;border:none;border-bottom:2px solid transparent;padding:9px 0;cursor:pointer;color:${DEED.ink};opacity:.5;font-size:12px;font-weight:800">🎁 발견함</button>
             <button class="csr-tab-btn" data-tab="settings" style="flex:1;background:none;border:none;border-bottom:2px solid transparent;padding:9px 0;cursor:pointer;color:${DEED.ink};opacity:.5;font-size:12px;font-weight:800">⚙️ 설정</button>
         </div>
@@ -2079,5 +2110,10 @@ export async function onActivate() {
 jQuery(async () => {
     const context = SillyTavern.getContext();
     context.eventSource.on(event_types.APP_READY, async () => { await onActivate(); });
+    context.eventSource.on(event_types.CHAT_CHANGED, () => {
+        document.getElementById('csr-shop-dialog')?.remove();
+        document.getElementById('csr-inject-summary')?.remove();
+        if (state.isPanelOpen) renderBody();
+    });
     context.eventSource.on(event_types.MESSAGE_RECEIVED, () => { checkForHiddenItemDiscovery(); });
 });

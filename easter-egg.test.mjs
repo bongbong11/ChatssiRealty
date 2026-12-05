@@ -6,6 +6,7 @@ const source = readFileSync(new URL('./index.js', import.meta.url), 'utf8')
     .replace(/^import [^\n]+\n/m, '')
     .replace(/^import \{[\s\S]*?\} from '\.\/prompts\.js';\s*/m, '')
     .replace(/^import \{[^\n]+\} from '\.\/generation\.js';\s*/m, '')
+    .replace(/^import .* from '\.\/shop(?:-prompts)?\.js';$/gm, '')
     .replace('export async function onActivate()', 'async function onActivate()')
     .replace(/jQuery\(async \(\) => \{[\s\S]*$/, '');
 
