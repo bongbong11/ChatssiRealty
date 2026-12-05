@@ -30,8 +30,13 @@ test('shop draws charge once, pending save, injection, deletion and chat change 
     globalThis.document={querySelector:()=>null,createElement:()=>new Element(),body:{append:d=>{dialog=d;}}};
     globalThis.toastr={warning(){}};
     const body=new Element(),ctx=()=>({chatId:id,name2:'Hero',name1:'Persona',chat:[]});
+    const attempts=[];
     const api={ctx,charData:()=>character,settings:()=>settings,esc:String,refresh:()=>shop.render(body),
-        save(){},parse:JSON.parse,light:p=>p.startsWith('Classify the product')?Promise.resolve(id==='adult test'?'NO':'YES'):new Promise(r=>{resolveRequest=r;}),analyzeRequest:async()=>'{"world":"local"}',
+        save(){},parse:JSON.parse,light:p=>{
+            if(p.startsWith('Classify the product'))return Promise.resolve(id==='adult test'?'NO':'YES');
+            if(id==='adult test')attempts.push(JSON.parse(p.split('\n\n').at(-1)));
+            return new Promise(r=>{resolveRequest=r;});
+        },analyzeRequest:async()=>'{"world":"local"}',
         allItems:()=>shop.items(),unique:selectUnique,points:()=>settings.points,record(){},uid:()=>1,ooc:()=>false,remember:rememberItems};
     const shop=createShop(api);shop.render(body);
     const button=(s,i)=>body.firstElementChild.querySelector(s).children[i];
@@ -53,6 +58,9 @@ test('shop draws charge once, pending save, injection, deletion and chat change 
     const adult=body.firstElementChild.querySelector('[data-adult]');adult.checked=true;adult.onchange();
     attempt();
     for(let i=0;i<2;i++){resolveRequest('{"name":"임산부 리클라이너","tmi":"휴식용 의자"}');await tick();}
+    assert.equal(attempts.length,2);
+    for(const key of ['adultProduct','recipient','category','rarity'])assert.equal(attempts[1][key],attempts[0][key]);
+    assert.equal(attempts[1].previousAttempt.rejectedName,'임산부 리클라이너');
     assert.equal(shop.items().length,0);assert.equal(settings.points,1950);
 });
 
