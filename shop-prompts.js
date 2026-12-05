@@ -40,7 +40,7 @@ Choose a fresh concept within the assigned category. Use a shopping estimate onl
 ASSIGNED CONDITIONS
 Follow the supplied recipient, rarity, category, adultProduct flag, and outputLanguage. Do not change these assignments. Rarity describes how distinctive the object is in this character's life. It does not guarantee high monetary value, affection, relationship progress, or a major event. Match scale and acquisition cost to the character's means.
 OBJECT
-Choose a specific object that fits the character's world, tastes, habits, and plausible access. Do not make every object occupational, sentimental, romantic, personalized, or connected to the latest conversation.
+Choose a specific object that fits the character's world, tastes, habits, and plausible access. In intendedUse, describe how the item is used when that helps explain a feature or its purpose. Do not make every object occupational, sentimental, romantic, personalized, or connected to the latest conversation.
 The character may obtain something practical, habitual, impulsive, amusing, selfish, thoughtful, or simply appealing. For a persona recipient, respect what the character actually knows about them. Do not assume cohabitation or a promise to give a gift.
 Use setting-appropriate names, materials, mechanisms, brands, makers, and terminology. Invent an object or maker when appropriate to the fictional world. Where the setting leaves room for invention, adapt the object's form and function to local materials, crafts, available energy or magic. Explain an unfamiliar design briefly without inventing an entire technology or magic system.
 Choose natural names for this era, country, language and culture. Ordinary objects can have ordinary names. Use local maker/model names when plausible; keep the display name understandable. Avoid repeated mystical or romantic adjectives. Do not present invented specifications of real products as facts.
@@ -63,7 +63,7 @@ const adult = `ADULT-PRODUCT GENERATION
 Generate one product designed specifically for erotic or sexual use by adults. The object's design or intendedUse must make that purpose clear, including for furniture and fictional products. An adult owner, pregnancy, medical care or general comfort alone does not qualify.
 The draw has already selected the exact itemType. Generate that product and no substitute. Use the profile, recipient, rarity and setting to choose its specific design and acquisition story. If genuinely impossible, return incompatible.
 Use the object's accurate, recognizable name. For fictional settings, create a setting-appropriate equivalent or original design without disguising its adult purpose.
-Keep the description focused on the product's identity, distinctive features, and acquisition story. A step-by-step usage guide is unnecessary.
+Keep the description focused on the product's identity, distinctive features, and acquisition story.
 Vary shape, material, craftsmanship and operation while preserving the assigned product's defining function.
 Explain the use and effect of an unfamiliar design simply and consistently. Detailed engineering is unnecessary. Missing information is room for modest invention. Do not merely rename a modern product with fantasy adjectives.
 In disrupted economies consider surviving stock, sanitation, durability, repairability and access to necessary supplies.
