@@ -1957,7 +1957,9 @@ function openFloat() {
             if (active) b.setAttribute('aria-current', 'page');
             else b.removeAttribute('aria-current');
         });
-        panel.style.background = ['items', 'shop'].includes(state.currentTab) ? CUTE.bg : DEED.bg;
+        panel.dataset.activeTab = state.currentTab;
+        panel.style.background = state.currentTab === 'shop' ? 'var(--csr-shop-paper)' :
+            state.currentTab === 'items' ? CUTE.bg : DEED.bg;
         panel.querySelector('#csr-tabs').style.background = panel.style.background;
     }
     syncTabAppearance();

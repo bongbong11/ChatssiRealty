@@ -1,5 +1,6 @@
 #csr-shop,#csr-shop-dialog{color:#2b3a55;font:12px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
-#csr-shop{padding:14px;background:#ffe8ef;color:#3d2c3d}
+#csr-float{--csr-shop-paper:#efeafa}
+#csr-shop{padding:14px;background:var(--csr-shop-paper);color:#3d2c3d}
 #csr-shop h3{font-size:14px;font-weight:800;margin:0 0 10px}
 #csr-shop .shop-controls,#csr-shop .shop-list{background:#fff;border-radius:14px;padding:8px 13px}
 #csr-shop .shop-controls button{border:0;background:#f7edf3;color:#3d2c3d;font-size:11px;font-weight:800;border-radius:10px}
@@ -116,5 +117,33 @@ body.csr-st-theme #csr-tabs .csr-tab-btn[aria-current="page"]{border-bottom-colo
   body.csr-st-theme :is(#csr-tabs,#csr-content) :is([aria-current="page"],[aria-pressed="true"],.csr-cat-chip.active,.csr-space-chip.active) {
     --csr-fill:color-mix(in oklab,var(--csr-tone) 70%,var(--csr-surface));
     box-shadow:inset 0 -2px var(--csr-tone);
+  }
+
+  body.csr-st-theme #csr-float {
+    --csr-page-tone:var(--csr-tint-1);
+    --csr-page-bg:color-mix(in oklab,var(--csr-page-tone) 24%,var(--csr-surface));
+  }
+  body.csr-st-theme #csr-float[data-active-tab="items"] {--csr-page-tone:var(--csr-tint-2)}
+  body.csr-st-theme #csr-float[data-active-tab="shop"] {--csr-page-tone:var(--csr-tint-3)}
+  body.csr-st-theme #csr-float[data-active-tab="discovery"] {--csr-page-tone:var(--csr-tint-4)}
+  body.csr-st-theme #csr-float[data-active-tab="settings"] {--csr-page-tone:var(--csr-tint-5)}
+  body.csr-st-theme #csr-float #csr-tabs [aria-current="page"] {
+    --csr-fill:var(--csr-page-bg);
+    background:var(--csr-fill)!important;
+  }
+  body.csr-st-theme #csr-float #csr-content {
+    background:var(--csr-page-bg)!important;
+    --csr-field:color-mix(in oklab,var(--csr-page-tone) 12%,var(--csr-surface));
+  }
+  /* Keep each action in its page's palette, with enough depth to stand out. */
+  body.csr-st-theme #csr-float #csr-content :is(button,.csr-cat-chip,.csr-space-chip):not([id$="-close-x"]) {
+    --csr-action:color-mix(in oklab,var(--csr-page-tone) 80%,var(--csr-tone));
+    --csr-fill:color-mix(in oklab,var(--csr-action) 60%,oklch(from var(--csr-surface) calc(1 - l) 0 0));
+    background:var(--csr-fill)!important;
+    color:oklch(from var(--csr-fill) clamp(.12,calc((.58 - l) * 100),.98) .013 h)!important;
+    border-color:var(--csr-action)!important;
+  }
+  body.csr-st-theme #csr-float #csr-content :is([aria-pressed="true"],.csr-cat-chip.active,.csr-space-chip.active) {
+    box-shadow:inset 0 -3px currentColor;
   }
 }
