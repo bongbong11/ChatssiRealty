@@ -40,7 +40,7 @@ export async function structured(prompt, fields, request, light, parse, check, v
 
 export function createShop(api) {
     const {ctx,charData,settings,save,esc,refresh,parse,light,analyzeRequest,allItems,unique,points,record,uid}=api;
-    const locks=new Set();
+    const locks=new Map();
     const key=()=>ctx().chatId ? 'chat:'+ctx().chatId : '';
     function room(create=false) {
         const k=key();
@@ -89,7 +89,7 @@ export function createShop(api) {
         if(locks.has(r)||room()!==r)return;
         if(cost && (!r.profile||r.pending||points()<cost||r.items.length>=300))return;
         const check=()=>{if(room()!==r)throw Error('채팅방이 변경됐어요.');};
-        locks.add(r);refresh();
+        locks.set(r,cost ? 'draw' : 'analysis');refresh();
         try {
             const lang=settings().outputLanguage||'ko';
             if(!cost){
@@ -150,7 +150,7 @@ export function createShop(api) {
             b.disabled=busy||!r.profile||!!r.pending||points()<cost||r.items.length>=300;
         }
         const status=el.querySelector('[data-status]');
-        if(busy)status.innerHTML=r.profile?'<i class="shop-blackcard" aria-hidden="true"></i> '+name+'가 뭔가를 삽니다':'정보 분석 중…';
+        if(busy)status.innerHTML=locks.get(r)==='draw'?'<i class="shop-blackcard" aria-hidden="true"></i> '+name+'가 뭔가를 삽니다':'정보 분석 중…';
         else if(r.pending)btn(status,'📦 발견한 물건 보기',()=>details(r,r.pending,true));
         else if(r.items.length>=300)status.textContent='저장한 물건을 정리해 주세요. (최대 300개)';
         for(const item of r.items){

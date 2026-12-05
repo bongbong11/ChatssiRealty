@@ -2110,8 +2110,8 @@ export async function onActivate() {
     }
 
     if (!document.getElementById('csr-wand-btn')) {
-        const html = `<div id="csr-wand-btn" title="그남의 집" style="cursor:pointer;padding:4px 8px;display:flex;align-items:center;gap:5px;font-size:13px">
-            <span>🏠</span><span style="font-size:12px">그남의 집</span>
+        const html = `<div id="csr-wand-btn" title="그남의 집" class="list-group-item flex-container flexGap5 interactable" role="button" tabindex="0">
+            <i class="fa-solid fa-house extensionsMenuExtensionButton" aria-hidden="true"></i><span>그남의 집</span>
         </div>`;
         const toolbar = document.getElementById('extensionsMenu') ?? document.getElementById('top-bar');
         toolbar?.insertAdjacentHTML('beforeend', html);
