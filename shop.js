@@ -117,11 +117,19 @@ export function createShop(api) {
         if(!r){body.textContent='캐릭터 채팅방을 먼저 열어 주세요.';return;}
         const name=esc(ctx().name2||'캐릭터');
         const busy=locks.has(r);
-        body.innerHTML='<section id="csr-shop"><h3>'+name+'의 몰래 한 선물</h3><div class="shop-line"><small>'+(r.profile?'✓ 분석 저장됨':'분석 필요')+'</small><button data-analysis>정보 수집·분석</button></div><div class="shop-line">대상 <span class="shop-targets"></span></div><label><input type="checkbox" data-adult> 성인용품 뽑기 · 1,000P</label><div class="shop-prices"></div><small data-status></small><div class="shop-list"><b>저장한 물건 · '+r.items.length+'</b></div></section>';
+        body.innerHTML='<section id="csr-shop"><h3>'+name+'의 몰래 한 선물</h3><div class="shop-line"><small>'+(r.profile?'✓ 분석 저장됨':'분석 필요')+'</small><span class="shop-analysis-actions"><button data-view-analysis>분석 보기</button> <button data-analysis>정보 수집·분석</button></span></div><div class="shop-line">대상 <span class="shop-targets"></span></div><label class="shop-adult"><input type="checkbox" data-adult><span>성인용품 뽑기 · 1,000P</span></label><div class="shop-prices"></div><small data-status></small><div class="shop-list"><b>저장한 물건 · '+r.items.length+'</b></div></section>';
         const el=body.firstElementChild;
         const btn=(parent,label,fn)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{if(room()===r)fn();};parent.append(b);return b;};
+        const view=el.querySelector('[data-view-analysis]');
+        view.hidden=!r.profile;
+        view.onclick=()=>{
+            const labels={world:'세계관',means:'경제적 형편',tastes:'취향',consumption:'소비 습관',dailyLife:'일상생활',acquisition:'획득 경로',recipientContext:'페르소나 정보',unknowns:'미확인 정보'};
+            const html=profileFields.filter(key=>r.profile?.[key]).map(key=>
+                '<p><b>'+labels[key]+'</b><br>'+esc(r.profile[key])+'</p>').join('');
+            popup(r,'저장된 분석',html,[]);
+        };
         const analyze=el.querySelector('[data-analysis]');
-        analyze.disabled=busy;analyze.onclick=()=>{if(!r.profile)run(r,0);else popup(r,'정보를 다시 수집·분석할까요?',Object.values(r.profile).filter(Boolean).map(v=>'<p>'+esc(v)+'</p>').join(''),[['다시 분석',()=>run(r,0)]]);};
+        analyze.disabled=busy;analyze.onclick=()=>{if(!r.profile)run(r,0);else popup(r,'정보를 다시 수집·분석할까요?','<p>현재 채팅방의 분석을 갱신해요.</p>',[['다시 분석',()=>run(r,0)]]);};
         for(const [v,label] of [['self','본인용'],['persona','페르소나용'],['random','🎲 랜덤']]){
             const b=btn(el.querySelector('.shop-targets'),label,()=>{r.target=v;save();refresh();});
             b.setAttribute('aria-pressed',String(r.target===v));b.disabled=busy||(v==='persona'&&!ctx().name1);

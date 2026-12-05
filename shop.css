@@ -7,7 +7,10 @@
 #csr-shop .shop-line{justify-content:space-between;margin:6px 0}
 #csr-shop .shop-line:first-of-type{background:#eeeade;border-radius:7px;padding:3px 7px}
 #csr-shop .shop-targets button[aria-pressed=true],#csr-shop-dialog .shop-actions button:first-child{background:#2b3a55;color:#fffdf8}
-#csr-shop label{display:block;margin:8px 0}
+#csr-shop .shop-adult{display:flex;flex-direction:row;align-items:center;gap:6px;flex-wrap:nowrap;white-space:nowrap;margin:8px 0}
+#csr-shop .shop-adult input[type=checkbox]{flex:0 0 16px;width:16px;height:16px;margin:0}
+#csr-shop .shop-analysis-actions{display:inline-flex;gap:4px;flex-wrap:wrap}
+#csr-shop [data-view-analysis][hidden]{display:none}
 #csr-shop .shop-prices button{flex:1;font-weight:bold}
 #csr-shop .shop-list{margin-top:14px;border-top:1px solid #d8d2c2;padding-top:10px}
 #csr-shop .shop-list .shop-line button{background:transparent;border:0;text-align:left}
