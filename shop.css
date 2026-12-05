@@ -14,10 +14,25 @@
 #csr-shop .shop-prices button{flex:1;font-weight:bold}
 #csr-shop .shop-list{margin-top:14px;border-top:1px solid #d8d2c2;padding-top:10px}
 #csr-shop .shop-list .shop-line button{background:transparent;border:0;text-align:left}
-#csr-shop .shop-blackcard{display:inline-flex;margin:12px 8px;align-items:flex-start;justify-content:flex-end;padding:4px;width:50px;height:30px;border-radius:4px;color:#ddca99;background:linear-gradient(135deg,#383838,#101010);font:7px Georgia;animation:csr-card-sway .8s ease-in-out infinite alternate}
+#csr-shop .shop-blackcard{display:inline-block;vertical-align:middle;margin:12px 8px;width:80px;height:52px;background:url("./assets/black-card.png") center/contain no-repeat;animation:csr-card-sway .8s ease-in-out infinite alternate}
 @keyframes csr-card-sway{from{transform:rotate(-14deg)}to{transform:rotate(14deg)}}
 @media(prefers-reduced-motion:reduce){#csr-shop .shop-blackcard{animation:none}}
 #csr-shop-dialog{position:fixed;inset:0;margin:auto;max-height:80vh;max-width:92vw;width:350px;box-sizing:border-box;padding:20px;background:#fffdf8;border:1px solid #d8d2c2;border-radius:14px}
 #csr-shop-dialog::backdrop{background:#17223770}
 #csr-shop-dialog .shop-actions{margin-top:15px;justify-content:flex-end}
 .csr-shop-info{margin:12px 0;font-size:12px}.csr-shop-info input,.csr-shop-info select{display:block;max-width:100%;margin:6px 0}.csr-shop-info pre{white-space:pre-wrap;max-height:10em;overflow:auto}
+
+.csr-moving-truck{background:url("./assets/moving-truck.png") center bottom/contain no-repeat}
+#csr-shop-dialog:is(.gift-result,.gift-record){width:min(300px,90vw);height:auto;max-height:80vh;max-height:80dvh;overflow-y:auto;overscroll-behavior:contain;background:white;color:#3d2c3d;border:0;border-radius:18px;box-shadow:0 8px 40px #0006}
+#csr-shop-dialog:is(.gift-result,.gift-record) h3{font-size:15px;padding-right:18px;margin:0 0 5px}
+#csr-shop-dialog .gift-dismiss{position:absolute;right:10px;top:8px;border:0;background:none}
+#csr-shop-dialog .gift-meta{font-size:10px;color:#716475}
+#csr-shop-dialog .gift-meta b{display:inline-block;border-radius:20px;background:#ebe4ff;color:#584185;padding:2px 8px}
+#csr-shop-dialog .gift-price{font-size:13px;font-weight:800;color:#b33a3a;margin:7px 0}
+#csr-shop-dialog .gift-story{font-size:11px;color:#555;background:#fff7e8;border-radius:10px;padding:10px;line-height:1.55}
+#csr-shop-dialog dl{display:grid;grid-template-columns:auto 1fr;gap:4px 9px;font-size:11px}
+#csr-shop-dialog dd{margin:0;min-width:0}
+#csr-shop-dialog:is(.gift-result,.gift-record) .shop-actions{flex-direction:column}
+#csr-shop-dialog:is(.gift-result,.gift-record) .shop-actions button{width:100%;padding:9px;border:0;border-radius:12px;font-weight:800;font-size:11px;color:white;background:#3d2c3d}
+#csr-shop-dialog.gift-result .shop-actions button:first-child{background:#ffe177;color:#3d2c3d}
+#csr-shop-dialog.gift-record .shop-actions button:first-child{background:#c9b8ff;color:#3d2c3d}

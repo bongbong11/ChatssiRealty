@@ -53,13 +53,19 @@ export function createShop(api) {
         return data.shopRooms?.[k];
     }
     const active=()=>room()?.items.filter(i=>i.injected)||[];
-    function popup(r, title, text, actions) {
+    function popup(r, title, text, actions, productStyle='') {
         if(room()!==r)return;
         document.querySelector('#csr-shop-dialog')?.remove();
         const dialog=document.createElement('dialog');
         dialog.id='csr-shop-dialog';
+        dialog.className=productStyle;
         dialog.innerHTML='<h3>'+esc(title)+'</h3>'+text+'<div class="shop-actions"></div>';
         const close=()=>{dialog.close();dialog.remove();};
+        if(productStyle){
+            const x=document.createElement('button');
+            x.className='gift-dismiss';x.textContent='✕';x.setAttribute('aria-label','닫기');x.onclick=close;
+            dialog.firstElementChild.append(x);
+        }
         for(const [label,fn] of [...actions,['닫기',null]]) {
             const b=document.createElement('button');
             b.textContent=label;b.onclick=()=>{close();if(room()===r)fn?.();};
@@ -69,12 +75,15 @@ export function createShop(api) {
         document.body.append(dialog);dialog.showModal();
     }
     function details(r,item,pending) {
-        const fields=[['대상',item.recipient==='self'?'본인용':'페르소나용'],['등급',item.rarity],['뽑기 비용',item.cost+'P'],['제작자',item.brand],['시점',item.acquiredAt],['획득 경위',[item.place,item.method].filter(Boolean).join(' · ')],['가격 / 대가',item.price],['보관',item.storage],['용도',item.intendedUse]];
-        const html='<p>'+esc(item.tmi)+'</p>'+fields.filter(([,v])=>v).map(([k,v])=>'<div><b>'+k+'</b> · '+esc(v)+'</div>').join('');
-        popup(r,item.name,html,pending?[['목록에 저장하기',()=>{
+        const grades={COMMON:'일상',UNCOMMON:'눈길을 끄는',RARE:'희귀',EPIC:'진귀',LEGENDARY:'전설'};
+        const fields=[['제작자',item.brand],['시점',item.acquiredAt],['획득 경위',[item.place,item.method].filter(Boolean).join(' · ')],['보관',item.storage],['용도',item.intendedUse]];
+        const html='<div class="gift-meta"><b>✦ '+esc(grades[item.rarity]||item.rarity)+'</b> · '+(item.recipient==='self'?'본인용':'페르소나용')+' · 뽑기 비용 '+esc(item.cost)+'P</div>'+
+            (item.price?'<p class="gift-price">'+esc(item.price)+'</p>':'')+'<p class="gift-story">'+esc(item.tmi)+'</p>'+
+            '<dl>'+fields.filter(([,v])=>v).map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>';
+        popup(r,(item.emoji||'📦')+' '+item.name,html,pending?[['목록에 저장하기',()=>{
             if(r.pending!==item)return;
             r.items.unshift(item);delete r.pending;save();refresh();
-        }]]:[[item.injected?'주입 해제':'📡 롤플에 주입',()=>{item.injected=!item.injected;save();refresh();}]]);
+        }]]:[[item.injected?'주입 해제':'📡 롤플에 주입',()=>{item.injected=!item.injected;save();refresh();}]],pending?'gift-result':'gift-record');
     }
     async function run(r,cost) {
         if(locks.has(r)||room()!==r)return;
@@ -141,7 +150,7 @@ export function createShop(api) {
             b.disabled=busy||!r.profile||!!r.pending||points()<cost||r.items.length>=300;
         }
         const status=el.querySelector('[data-status]');
-        if(busy)status.innerHTML=r.profile?'<i class="shop-blackcard" aria-hidden="true">BLACK</i> '+name+'가 뭔가를 삽니다':'정보 분석 중…';
+        if(busy)status.innerHTML=r.profile?'<i class="shop-blackcard" aria-hidden="true"></i> '+name+'가 뭔가를 삽니다':'정보 분석 중…';
         else if(r.pending)btn(status,'📦 발견한 물건 보기',()=>details(r,r.pending,true));
         else if(r.items.length>=300)status.textContent='저장한 물건을 정리해 주세요. (최대 300개)';
         for(const item of r.items){

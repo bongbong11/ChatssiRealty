@@ -930,21 +930,7 @@ const houseLoadingByChar = new Map();
 function houseLoadingMarkup(msg) {
     return `<div class="csr-house-loading" role="status" aria-live="polite">
         <div class="csr-road-scene" aria-hidden="true">
-            <div class="csr-moving-truck">
-                <svg viewBox="0 0 128 70" width="128" height="70" xmlns="http://www.w3.org/2000/svg">
-                    <rect x="9" y="28" width="76" height="26" rx="4" fill="#2B3A55"/>
-                    <rect x="15" y="15" width="22" height="14" rx="2" fill="#E8C477" stroke="#9A762C" stroke-width="1.5"/>
-                    <path d="M26 15v14" stroke="#9A762C" stroke-width="1.5"/>
-                    <rect x="40" y="10" width="22" height="19" rx="2" fill="#F5DFA9" stroke="#9A762C" stroke-width="1.5"/>
-                    <path d="M51 10v19" stroke="#9A762C" stroke-width="1.5"/>
-                    <rect x="65" y="18" width="15" height="11" rx="2" fill="#D9B66B" stroke="#9A762C" stroke-width="1.5"/>
-                    <path d="M85 31h21l13 14v9H85z" fill="#B33A3A"/>
-                    <path d="M93 35h11l8 9H93z" fill="#F7F3EA"/>
-                    <rect x="116" y="47" width="5" height="4" rx="1" fill="#E8C477"/>
-                    <circle cx="29" cy="55" r="9" fill="#233047"/><circle cx="29" cy="55" r="4" fill="#D8D2C2"/>
-                    <circle cx="99" cy="55" r="9" fill="#233047"/><circle cx="99" cy="55" r="4" fill="#D8D2C2"/>
-                </svg>
-            </div>
+            <div class="csr-moving-truck"></div>
             <div class="csr-moving-road"></div>
         </div>
         <div class="csr-house-loading-label">${esc(msg)}</div>
