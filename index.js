@@ -1954,6 +1954,8 @@ function openFloat() {
             const active = b.dataset.tab === state.currentTab;
             b.style.borderBottom = active ? `2px solid ${DEED.ink}` : '2px solid transparent';
             b.style.opacity = active ? '1' : '.5';
+            if (active) b.setAttribute('aria-current', 'page');
+            else b.removeAttribute('aria-current');
         });
         panel.style.background = ['items', 'shop'].includes(state.currentTab) ? CUTE.bg : DEED.bg;
         panel.querySelector('#csr-tabs').style.background = panel.style.background;
@@ -1990,7 +1992,7 @@ function renderSettingsTabInner() {
     const profileOpts = profiles.map((p) => `<option value="${esc(p.name)}" ${p.name === saved ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
 
     return `<div style="display:flex;flex-direction:column;gap:12px">
-        <label class="csr-theme-setting">확장 디자인<select id="csr-theme-choice"><option value="original" ${s.appearance!=='st'?'selected':''}>기존 디자인</option><option value="st" ${s.appearance==='st'?'selected':''}>실리테마 · 탭 디자인 고정</option></select></label>
+        <label class="csr-theme-setting">확장 디자인<select id="csr-theme-choice"><option value="original" ${s.appearance!=='st'?'selected':''}>기존 디자인</option><option value="st" ${s.appearance==='st'?'selected':''}>실리테마 · 상단 제목 바 고정</option></select></label>
         <div>
             <div style="font-size:11px;font-weight:800;color:${DEED.ink};margin-bottom:4px">연결 프로필 (선택 안 하면 현재 연결 + 로어북/챗 자동 포함)</div>
             <select id="csr-api-profile" style="width:100%;border:1px solid ${DEED.line};background:#fff;border-radius:10px;padding:8px 10px;font-size:12px;color:${DEED.ink};box-sizing:border-box">
