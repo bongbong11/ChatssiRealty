@@ -34,7 +34,7 @@
 .csr-shop-info{margin:12px 0;font-size:12px}.csr-shop-info input,.csr-shop-info select{display:block;max-width:100%;margin:6px 0}.csr-shop-info pre{white-space:pre-wrap;max-height:10em;overflow:auto}
 
 .csr-moving-truck{background:url("./assets/moving-truck.png") center bottom/contain no-repeat}
-#csr-shop-dialog:is(.gift-result,.gift-record){width:min(300px,90vw);height:auto;max-height:80vh;max-height:80dvh;overflow-y:auto;overscroll-behavior:contain;background:white;color:#3d2c3d;border:0;border-radius:18px;box-shadow:0 8px 40px #0006}
+#csr-shop-dialog:is(.gift-result,.gift-record){width:min(300px,90vw);height:fit-content;min-height:0;max-height:80vh;max-height:80dvh;overflow-y:auto;overscroll-behavior:contain;background:white;color:#3d2c3d;border:0;border-radius:18px;box-shadow:0 8px 40px #0006}
 #csr-shop-dialog:is(.gift-result,.gift-record) h3{font-size:15px;padding-right:18px;margin:0 0 5px}
 #csr-shop-dialog .gift-dismiss{position:absolute;right:10px;top:8px;border:0;background:none}
 #csr-shop-dialog .gift-meta{font-size:10px;color:#716475}

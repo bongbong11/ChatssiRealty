@@ -2111,7 +2111,7 @@ export async function onActivate() {
 
     if (!document.getElementById('csr-wand-btn')) {
         const html = `<div id="csr-wand-btn" title="그남의 집" class="list-group-item flex-container flexGap5 interactable" role="button" tabindex="0">
-            <i class="fa-solid fa-house extensionsMenuExtensionButton" aria-hidden="true"></i><span>그남의 집</span>
+            <span class="extensionsMenuExtensionButton" aria-hidden="true">🏠</span><span>그남의 집</span>
         </div>`;
         const toolbar = document.getElementById('extensionsMenu') ?? document.getElementById('top-bar');
         toolbar?.insertAdjacentHTML('beforeend', html);
