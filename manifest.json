@@ -2,11 +2,11 @@
   "display_name": "그남의 집",
   "loading_order": 10,
   "requires": [],
-  "optional": ["Chatleroyal"],
+  "optional": [],
   "js": "index.js",
   "generate_interceptor": "csrGenerateInterceptor",
   "author": "봉봉",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "homePage": "https://github.com/bongbong11/ChatssiRealty",
   "auto_update": false
 }
