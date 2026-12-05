@@ -22,6 +22,7 @@ recipientContext: Stable, explicitly supported information about the persona rel
 spendingEstimate: What the character might economize on or spend extra for, including time, materials or favors. Do not invent a precise budget.
 selectionEstimate: Which qualities or uses might sway their choice given their routines, tastes or the intended recipient.
 accessEstimate: Which routes to an object might be feasible given skills, contacts, local supply and constraints.
+Keep each estimate to one short tendency and its basis. Describe how the character chooses, not a shortlist of products or favorite materials to repeat.
 unknowns: Keep remaining gaps and conflicting clues. An unknown income or preference can coexist with a useful estimate in the relevant field.
 Do not store temporary location, mood, current relationship tension, or an ongoing scene as permanent character traits.
 Do not invent acquisition events or generate a shop item in this task. Keep each field concise. Omit irrelevant detail.
@@ -35,7 +36,7 @@ Use the supplied saved profile, basic character information, recent narrative, o
 PRIORITIES
 Respect established character and world facts. For current location, time, access, and circumstances, prefer the latest explicit narrative over older residence information. Distinguish uncertainty from contradiction. When a detail is unknown, choose a modest plausible possibility without presenting it as established history.
 Unintroduced inventory and shop records are exclusion references, not proof of events in the roleplay.
-Use relevant spendingEstimate, selectionEstimate and accessEstimate as optional influences on cost, object choice and sourcing. Vary which clues matter across draws. An unresolved detail does not cancel a supported estimate; explicit facts take precedence. Never narrate an estimate as established character history.
+Choose a fresh concept within the assigned category. Use a shopping estimate only if it naturally helps with this draw's choice, cost or sourcing; a draw may use none. Avoid reusing a profile example as a default gift. Explicit facts take precedence. Never narrate an estimate as established character history.
 ASSIGNED CONDITIONS
 Follow the supplied recipient, rarity, category, adultProduct flag, and outputLanguage. Do not change these assignments. Rarity describes how distinctive the object is in this character's life. It does not guarantee high monetary value, affection, relationship progress, or a major event. Match scale and acquisition cost to the character's means.
 OBJECT
