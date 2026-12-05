@@ -1,18 +1,28 @@
 #csr-shop,#csr-shop-dialog{color:#2b3a55;font:12px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
-#csr-shop{padding:14px;background:#f7f3ea}
-#csr-shop h3,#csr-shop-dialog h3{margin:0 0 12px;font-size:17px;color:inherit}
+#csr-shop{padding:14px;background:#ffe8ef;color:#3d2c3d}
+#csr-shop h3{font-size:14px;font-weight:800;margin:0 0 10px}
+#csr-shop .shop-controls,#csr-shop .shop-list{background:#fff;border-radius:14px;padding:8px 13px}
+#csr-shop .shop-controls button{border:0;background:#f7edf3;color:#3d2c3d;font-size:11px;font-weight:800;border-radius:10px}
+#csr-shop .shop-analysis-actions button{background:#bfefdb}
+#csr-shop .shop-line.shop-analysis{margin-top:0;padding-bottom:6px;border-bottom:1px dashed #f1d8e0}
+#csr-shop .shop-targets button{border-radius:999px}
+#csr-shop .shop-targets button[aria-pressed=true]{background:#c9b8ff}
+#csr-shop .shop-controls .shop-prices button{background:#ffe177;padding:7px 0}
+#csr-shop .shop-list .shop-line{border-top:1px dashed #f1d8e0;margin:0;padding:4px 0}
+#csr-shop .shop-list b{display:block;margin-bottom:5px}
+#csr-shop .shop-list .shop-line button:first-child{flex:1;min-width:0;font-weight:700;color:#3d2c3d;padding-left:0;overflow-wrap:anywhere}
+#csr-shop-dialog h3{margin:0 0 12px;font-size:17px;color:inherit}
 #csr-shop button,#csr-shop-dialog button{background:#fffdf8;color:#2b3a55;border:1px solid #d8d2c2;border-radius:7px;padding:5px 9px;font:inherit;cursor:pointer}
 #csr-shop button:disabled{opacity:.45;cursor:default}
 #csr-shop .shop-line,#csr-shop .shop-prices,#csr-shop .shop-targets,#csr-shop-dialog .shop-actions{display:flex;align-items:center;gap:5px}
 #csr-shop .shop-line{justify-content:space-between;margin:6px 0}
-#csr-shop .shop-line:first-of-type{background:#eeeade;border-radius:7px;padding:3px 7px}
-#csr-shop .shop-targets button[aria-pressed=true],#csr-shop-dialog .shop-actions button:first-child{background:#2b3a55;color:#fffdf8}
+#csr-shop-dialog .shop-actions button:first-child{background:#2b3a55;color:#fffdf8}
 #csr-shop .shop-adult{display:flex;flex-direction:row;align-items:center;gap:6px;flex-wrap:nowrap;white-space:nowrap;margin:8px 0}
 #csr-shop .shop-adult input[type=checkbox]{flex:0 0 16px;width:16px;height:16px;margin:0}
 #csr-shop .shop-analysis-actions{display:inline-flex;gap:4px;flex-wrap:wrap}
 #csr-shop [data-view-analysis][hidden]{display:none}
 #csr-shop .shop-prices button{flex:1;font-weight:bold}
-#csr-shop .shop-list{margin-top:14px;border-top:1px solid #d8d2c2;padding-top:10px}
+#csr-shop .shop-list{margin-top:10px}
 #csr-shop .shop-list .shop-line button{background:transparent;border:0;text-align:left}
 #csr-shop .shop-blackcard{display:inline-block;vertical-align:middle;margin:12px 8px;width:80px;height:52px;background:url("./assets/black-card.png") center/contain no-repeat;animation:csr-card-sway .8s ease-in-out infinite alternate}
 @keyframes csr-card-sway{from{transform:rotate(-14deg)}to{transform:rotate(14deg)}}

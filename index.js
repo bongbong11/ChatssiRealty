@@ -1917,14 +1917,18 @@ function openFloat() {
     document.getElementById('csr-header-inject-btn')?.addEventListener('click', showInjectionSummaryPanel);
     document.getElementById('csr-header-roulette-btn')?.addEventListener('click', showRoulettePopup);
     document.getElementById('csr-header-pts')?.addEventListener('click', showPointHistoryPopup);
-    panel.querySelectorAll('.csr-tab-btn').forEach((btn) => btn.addEventListener('click', () => {
-        state.currentTab = btn.dataset.tab;
+    function syncTabAppearance() {
         panel.querySelectorAll('.csr-tab-btn').forEach((b) => {
             const active = b.dataset.tab === state.currentTab;
             b.style.borderBottom = active ? `2px solid ${DEED.ink}` : '2px solid transparent';
             b.style.opacity = active ? '1' : '.5';
         });
-        panel.style.background = state.currentTab === 'items' ? CUTE.bg : DEED.bg;
+        panel.style.background = ['items', 'shop'].includes(state.currentTab) ? CUTE.bg : DEED.bg;
+    }
+    syncTabAppearance();
+    panel.querySelectorAll('.csr-tab-btn').forEach((btn) => btn.addEventListener('click', () => {
+        state.currentTab = btn.dataset.tab;
+        syncTabAppearance();
         renderBody();
     }));
     state.isPanelOpen = true;

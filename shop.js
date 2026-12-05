@@ -126,7 +126,7 @@ export function createShop(api) {
         if(!r){body.textContent='캐릭터 채팅방을 먼저 열어 주세요.';return;}
         const name=esc(ctx().name2||'캐릭터');
         const busy=locks.has(r);
-        body.innerHTML='<section id="csr-shop"><h3>'+name+'의 몰래 한 선물</h3><div class="shop-line"><small>'+(r.profile?'✓ 분석 저장됨':'분석 필요')+'</small><span class="shop-analysis-actions"><button data-view-analysis>분석 보기</button> <button data-analysis>정보 수집·분석</button></span></div><div class="shop-line">대상 <span class="shop-targets"></span></div><label class="shop-adult"><input type="checkbox" data-adult><span>성인용품 뽑기 · 1,000P</span></label><div class="shop-prices"></div><small data-status></small><div class="shop-list"><b>저장한 물건 · '+r.items.length+'</b></div></section>';
+        body.innerHTML='<section id="csr-shop"><h3>'+name+'의 몰래 한 선물</h3><div class="shop-controls"><div class="shop-line shop-analysis"><small>'+(r.profile?'✓ 분석 저장됨':'분석 필요')+'</small><span class="shop-analysis-actions"><button data-view-analysis>분석 보기</button> <button data-analysis>정보 수집·분석</button></span></div><div class="shop-line">대상 <span class="shop-targets"></span></div><label class="shop-adult"><input type="checkbox" data-adult><span>성인용품 뽑기 · 1,000P</span></label><div class="shop-prices"></div><small data-status></small></div><div class="shop-list"><b>저장한 물건 · '+r.items.length+'</b></div></section>';
         const el=body.firstElementChild;
         const btn=(parent,label,fn)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{if(room()===r)fn();};parent.append(b);return b;};
         const view=el.querySelector('[data-view-analysis]');
