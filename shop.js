@@ -132,7 +132,7 @@ export function createShop(api) {
         const view=el.querySelector('[data-view-analysis]');
         view.hidden=!r.profile;
         view.onclick=()=>{
-            const labels={world:'세계관',means:'경제적 형편',tastes:'취향',consumption:'소비 습관',dailyLife:'일상생활',acquisition:'획득 경로',recipientContext:'페르소나 정보',unknowns:'미확인 정보'};
+            const labels={world:'세계관',means:'경제적 형편',tastes:'취향',consumption:'소비 습관',dailyLife:'일상생활',acquisition:'획득 경로',recipientContext:'페르소나 정보',spendingEstimate:'지출 성향 (추정)',selectionEstimate:'물건 선택 기준 (추정)',accessEstimate:'구할 만한 경로 (추정)',unknowns:'미확인 정보'};
             const html=profileFields.filter(key=>r.profile?.[key]).map(key=>
                 '<p><b>'+labels[key]+'</b><br>'+esc(r.profile[key])+'</p>').join('');
             popup(r,'저장된 분석',html,[]);
