@@ -134,11 +134,14 @@ sandbox.weaveKitReaderSource = async () => { throw new Error('위브 자료 읽�
 await assert.rejects(run('readProfileSource()'), /위브 자료 읽기 실패/);
 sandbox.weaveKitReaderSource = async () => ({ sheet: currentSheet, entries: currentEntries, book: '위브키트/slot-a', books: [] });
 
-// Initial house source picker offers active entries from linked books in both modes.
-char.data = { extensions: { world: '인물 로어' } };
-sandbox.worldMock = { world_info: { charLore: [] }, selected_world_info: '', METADATA_KEY: 'world',
+// The global lorebook list is an array. It must appear even with Weave Kit OFF
+// and no character-linked book (the user's common setup).
+char.data = { extensions: {} };
+const loadedBooks = [];
+sandbox.worldMock = { world_info: { charLore: [] }, selected_world_info: ['전역 인물 로어'], METADATA_KEY: 'world',
     loadWorldInfo: async (name) => {
         assert.notEqual(name, '위브키트/slot-a', 'The virtual Weave book is not a real file');
+        loadedBooks.push(name);
         return { entries: {
             7: { comment: '인물 설정', content: '설정 본문', disable: false },
             8: { comment: '비활성', content: '숨김', disable: true },
@@ -164,13 +167,17 @@ settings.weaveKit.enabled = false;
 let picked = await openPicker();
 assert.equal(picked.sourceId, 'original');
 assert.equal(picked.selected[0].uid, '7');
+assert.equal(picked.selected[0].book, '전역 인물 로어');
 assert.match(pickerModal.innerHTML, /현재 캐릭터 카드/);
+assert.match(pickerModal.innerHTML, /전역 인물 로어/);
 settings.weaveKit.enabled = true;
 sandbox.weaveKitReaderSource = async () => ({ sheet: currentSheet, entries: currentEntries,
     book: '위브키트/slot-a', books: ['인물 로어', '위브키트/slot-a'] });
 picked = await openPicker();
 assert.equal(picked.sourceId, '위브키트/slot-a');
 assert.match(pickerModal.innerHTML, /위브키트 현재 슬롯/);
+assert.equal(loadedBooks.filter((name) => name === '전역 인물 로어').length, 2);
+assert.ok(loadedBooks.includes('인물 로어'));
 
 // An in-flight request from an old slot cannot write a house or summary.
 run("classifyWorld = async () => { weaveKitReaderSource = async () => ({sheet:'다른 슬롯',entries:{},book:'위브키트/slot-b',books:[]}); return {category:'REALISTIC'}; }");
