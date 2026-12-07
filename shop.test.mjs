@@ -35,7 +35,8 @@ test('shop draws charge once, pending save, injection, deletion and chat change 
     let id='room A',resolveRequest,dialog;
     const character={house:{},generationHistory:[]},settings={points:2000};
     globalThis.document={querySelector:()=>null,createElement:()=>new Element(),body:{append:d=>{dialog=d;}}};
-    globalThis.toastr={warning(){}};
+    const discoveries=[];
+    globalThis.toastr={warning(){},info:message=>discoveries.push(message)};
     const body=new Element(),ctx=()=>({chatId:id,name2:'Hero',name1:'Persona',chat:[]});
     const attempts=[];
     const api={ctx,charData:()=>character,settings:()=>settings,esc:String,refresh:()=>shop.render(body),
@@ -52,14 +53,25 @@ test('shop draws charge once, pending save, injection, deletion and chat change 
     const attempt=()=>button('.shop-prices',0).onclick();
     attempt();id='room B';resolveRequest('{"name":"old","tmi":"old"}');await tick();
     assert.equal(settings.points,2000);assert.deepEqual(shop.items(),[]);
-    id='room A';shop.render(body);attempt();resolveRequest('{"name":"book","tmi":"found at market"}');await tick();
+    id='room A';shop.render(body);
+    attempt();const lateResult=resolveRequest;
+    attempt();attempt();
+    lateResult('{"name":"cancelled","tmi":"late reply"}');await tick();
+    assert.equal(settings.points,2000);assert.equal(discoveries.length,0);
+    resolveRequest('{"name":"book","tmi":"found at market"}');await tick();
     assert.equal(settings.points,1950);assert.equal(shop.items().length,1);
+    assert.equal(discoveries.length,1);assert.match(discoveries[0],/book/);
     body.firstElementChild.querySelector('[data-status]').children[0].onclick();
     dialog.lastElementChild.children[0].onclick();
     button('.shop-list',0).children[0].onclick();dialog.lastElementChild.children[0].onclick();
     assert.equal(shop.active().length,1);id='room B';assert.equal(shop.active().length,0);
     id='room A';shop.render(body);button('.shop-list',0).children[1].onclick();dialog.lastElementChild.children[0].onclick();
     assert.equal(shop.items().length,0);assert.equal(settings.points,1950);
+    id='initial house';
+    const storeProfile=await shop.analyzeInitial(()=>true,{});
+    storeProfile();
+    assert.equal(character.shopRooms['chat:initial house'].profile.world,'local');
+    assert.equal(await shop.analyzeInitial(()=>true,{}),undefined);
     id='adult test';shop.render(body);
     body.firstElementChild.querySelector('[data-analysis]').onclick();await tick();
     const adult=body.firstElementChild.querySelector('[data-adult]');adult.checked=true;adult.onchange();

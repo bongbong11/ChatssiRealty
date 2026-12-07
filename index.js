@@ -27,7 +27,7 @@ function getGiftShop() {
     return giftShop ??= createShop({
         ctx: () => SillyTavern.getContext(), charData: getCharData, settings: getSettings,
         save, esc, parse: parseJSON, light: callAILight,
-        analyzeRequest: async prompt => callAILight((await buildManualContext(true)) + '\n\n' + prompt),
+        analyzeRequest: async (prompt,signal) => callAILight((await buildManualContext(true)) + '\n\n' + prompt,signal),
         allItems: gatherAllItems, unique: selectUnique, points: getTotalPoints,
         record: recordPointChange, remember: rememberItems, uid, ooc: isOOCOnly,
         refresh() {
@@ -537,7 +537,8 @@ async function buildManualContext(fullSource = false) {
 // 발견 기능처럼 "이미 자체적으로 필요한 맥락(최근 메시지 몇 개)을 프롬프트 안에 담고 있어서
 // 추가 컨텍스트가 필요 없는" 가벼운 호출용 — buildManualContext()도 안 거치고, 로어북/AN도
 // 스킵(skipWIAN:true)해서 매턴 도는 호출이 무거워지지 않게 함.
-async function callAILight(prompt) {
+async function callAILight(prompt, signal) {
+    signal?.throwIfAborted();
     const ctx = SillyTavern.getContext();
     const s = getSettings();
     const profileName = s.selectedProfileName;
@@ -548,7 +549,7 @@ async function callAILight(prompt) {
         if (profile) {
             const response = await ctx.ConnectionManagerRequestService.sendRequest(
                 profile.id, [{ role: 'user', content: prompt }], s.maxTokens || 4000,
-                { stream: false, extractData: true, includePreset: true, includeInstruct: false },
+                { stream: false, ...(signal && {signal}), extractData: true, includePreset: true, includeInstruct: false },
             );
             let raw = '';
             if (typeof response === 'string') raw = response;
@@ -560,6 +561,7 @@ async function callAILight(prompt) {
     }
 
     // 프로필 미선택 — 로어북/AN까지 전부 스킵, 순수 프롬프트만
+    signal?.throwIfAborted();
     const result = await ctx.generateQuietPrompt({
         quietPrompt: prompt,
         quietToLoud: true,
@@ -567,7 +569,8 @@ async function callAILight(prompt) {
     });
     return filterPhoneTrigger(result || '');
 }
-async function callAI(prompt) {
+async function callAI(prompt, signal) {
+    signal?.throwIfAborted();
     const ctx = SillyTavern.getContext();
     const s = getSettings();
     const profileName = s.selectedProfileName;
@@ -580,7 +583,7 @@ async function callAI(prompt) {
             const content = context ? `${context}\n\n${prompt}` : prompt;
             const response = await ctx.ConnectionManagerRequestService.sendRequest(
                 profile.id, [{ role: 'user', content }], s.maxTokens || 4000,
-                { stream: false, extractData: true, includePreset: true, includeInstruct: false },
+                { stream: false, ...(signal && {signal}), extractData: true, includePreset: true, includeInstruct: false },
             );
             let raw = '';
             if (typeof response === 'string') raw = response;
@@ -594,6 +597,7 @@ async function callAI(prompt) {
     // 프로필 미선택 — ST가 원래 붙이는 맥락은 유지. 선택한 비발동 로어북만 보충.
     const source = await readProfileSource();
     const extra = source.lore.length ? (getCachedProfileSummary(source) || selectedLoreText(source, await fetchLorebookText(8000))) : '';
+    signal?.throwIfAborted();
     const result = await ctx.generateQuietPrompt({
         quietPrompt: extra ? `[집 생성 때 선택한 인물 자료]\n${extra}\n\n${prompt}` : prompt,
         quietToLoud: true,
@@ -618,26 +622,34 @@ function parseJSON(raw) {
 }
 
 // ─── 거주지 생성 / 이사가기 / 로어북 export ───
-async function classifyWorld(userHint) {
+async function classifyWorld(userHint, signal) {
     const lang = getSettings().outputLanguage || 'ko';
     const forcedCategory = WORLD_CAT_MAP[state.currentCategory] || null; // '자동감지'면 null(AI 자동판단)
-    const raw = await callAI(buildWorldClassifyPrompt('', userHint, lang, forcedCategory));
+    const raw = await callAI(buildWorldClassifyPrompt('', userHint, lang, forcedCategory),signal);
     return parseJSON(raw) || { category: forcedCategory || 'REALISTIC', subtype: '', location_hint: '' };
 }
-async function generateHouse(userHint, isMove) {
+async function generateHouse(userHint, isMove, active=()=>true, job={}) {
     const lang = getSettings().outputLanguage || 'ko';
     const charKey = getCharKey();
     const data = getCharData();
     const source = await readProfileSource();
-    const worldClass = await classifyWorld(userHint);
-    if (getCharKey() !== charKey || (await readProfileSource()).fingerprint !== source.fingerprint || getCharData() !== data) return null;
+    if(!active())return null;
+    const worldClass = await classifyWorld(userHint,active.signal);
+    if (getCharKey() !== charKey || (await readProfileSource()).fingerprint !== source.fingerprint || getCharData() !== data || !active()) return null;
     const hasCachedProfile = !!getCachedProfileSummary(source);
     const prompt = isMove
         ? buildHouseMovePrompt('', worldClass, data.house.current, lang, hasCachedProfile)
         : buildAddressGeneratePrompt('', worldClass, userHint, lang, hasCachedProfile);
-    const card = parseJSON(await callAI(prompt));
-    if (getCharKey() !== charKey || (await readProfileSource()).fingerprint !== source.fingerprint || getCharData() !== data) return null;
+    const card = parseJSON(await callAI(prompt,active.signal));
+    if (getCharKey() !== charKey || (await readProfileSource()).fingerprint !== source.fingerprint || getCharData() !== data || !active()) return null;
     if (!card) return null;
+    if(!isMove && currentRoomKey()){
+        const storeGiftProfile=await getGiftShop().analyzeInitial(active,job);
+        if(!active())return null;
+        const latest=await readProfileSource();
+        if(latest.fingerprint!==source.fingerprint || !active())return null;
+        storeGiftProfile?.();
+    }
     card._worldClass = worldClass;
     card._wealthTier = card.wealthTier || 'middle'; // 숨겨진 재산등급 — 어떤 카드 UI에도 안 보임
     delete card.wealthTier; // 보이는 필드에서는 제거
@@ -651,19 +663,20 @@ async function generateHouse(userHint, isMove) {
     if (data.house.current) data.house.history.unshift(data.house.current);
     data.house.current = card;
     save();
+    if(state.isPanelOpen&&state.currentTab==='shop')renderBody();
     return card;
 }
-async function exportLorebook() {
+async function exportLorebook(signal) {
     const lang = getSettings().outputLanguage || 'ko';
     const data = getCharData();
     if (!data.house.current) return null;
     const { _worldClass, _wealthTier, ...cardForExport } = data.house.current; // 메타정보는 줄글 변환 대상에서 제외
-    return await callAI(buildLorebookExportPrompt(cardForExport, lang));
+    return await callAI(buildLorebookExportPrompt(cardForExport, lang),signal);
 }
 
 // 탭2 고정 공간(주방/거실/욕실/침실/서재/차고/창고)의 "기능"은 안 바뀌고 "이름/이모지"만
 // 세계관에 맞게 바뀜 — 집 생성 후 유저가 명시적으로 버튼을 눌러야 적용됨 (자동 아님)
-async function applyWorldLabelsToSpaces() {
+async function applyWorldLabelsToSpaces(active=()=>true) {
     const lang = getSettings().outputLanguage || 'ko';
     const data = getCharData();
     const worldClass = data.house.current?._worldClass;
@@ -671,7 +684,8 @@ async function applyWorldLabelsToSpaces() {
     const currentLabels = Object.fromEntries(SPACES.filter((s) => !s.isCollection).map((s) => [s.key, { label: s.label, emoji: s.emoji }]));
     currentLabels.pantry = { label: '팬트리', emoji: '🥫' };
     currentLabels.fridge = { label: '냉장고', emoji: '🧊' };
-    const result = parseJSON(await callAI(buildSpaceLabelsPrompt(worldClass, currentLabels, lang)));
+    const result = parseJSON(await callAI(buildSpaceLabelsPrompt(worldClass, currentLabels, lang),active.signal));
+    if(!active())return false;
     if (!result) { toastr.error('명칭 변경에 실패했어요 (AI 응답을 JSON으로 해석하지 못함).'); return false; }
     data.spaceLabels = result;
     save();
@@ -736,11 +750,12 @@ function showManualCopyModal(text) {
 }
 
 // ─── 아이템 풀 ──────────────────────────────
-async function generateItemPool(spaceKey, isReroll = false) {
+async function generateItemPool(spaceKey, isReroll = false, active=()=>true) {
     const displayLabel = getSpaceDisplay(spaceKey).label;
     const lang = getSettings().outputLanguage || 'ko';
     const data = getCharData();
-    const worldClass = data.house.current?._worldClass || (await classifyWorld(''));
+    const worldClass = data.house.current?._worldClass || (await classifyWorld('',active.signal));
+    if(!active())return null;
     const existing = data.spaces[spaceKey];
     const pinned = (isReroll && existing && !existing.empty) ? existing.items.filter((it) => it.pinned) : [];
     const plan = planBatch(ITEM_CAP, pinned, 4 + Math.floor(Math.random() * 3));
@@ -754,8 +769,8 @@ async function generateItemPool(spaceKey, isReroll = false) {
         excludedItems: excludedItems.map((it) => ({ name: it.name, conceptKey: it.conceptKey })).slice(-120),
         count: plan.count, specialCount: plan.specialCount, countryHint: data.house.current?.location || '' };
 
-    const result = parseJSON(await callAI(buildItemPoolPrompt('', worldClass, spaceKey, displayLabel, lang, opts)));
-        if (getCharData() !== data) return null;
+    const result = parseJSON(await callAI(buildItemPoolPrompt('', worldClass, spaceKey, displayLabel, lang, opts),active.signal));
+    if (!active() || getCharData() !== data) return null;
     if (!result) return null;
     if (result.empty && pinned.length) return existing;
 
@@ -790,10 +805,11 @@ function togglePin(spaceKey, idx) {
     item.pinned = !item.pinned;
     save();
 }
-async function generateFoodList(subtype, isReroll = false) {
+async function generateFoodList(subtype, isReroll = false, active=()=>true) {
     const lang = getSettings().outputLanguage || 'ko';
     const data = getCharData();
-    const worldClass = data.house.current?._worldClass || (await classifyWorld(''));
+    const worldClass = data.house.current?._worldClass || (await classifyWorld('',active.signal));
+    if(!active())return null;
     const existing = data[subtype];
     const pinned = (isReroll && existing && !existing.empty) ? existing.list.filter((it) => it.pinned) : [];
     const plan = planBatch(10, pinned, 2 + Math.floor(Math.random() * 2));
@@ -807,8 +823,8 @@ async function generateFoodList(subtype, isReroll = false) {
         excludedItems: excludedItems.map((it) => ({ name: it.name, conceptKey: it.conceptKey })).slice(-120),
         count: plan.count, specialCount: plan.specialCount, countryHint: data.house.current?.location || '' };
 
-    const result = parseJSON(await callAI(buildFoodListPrompt('', worldClass, subtype, lang, opts)));
-        if (getCharData() !== data) return null;
+    const result = parseJSON(await callAI(buildFoodListPrompt('', worldClass, subtype, lang, opts),active.signal));
+    if (!active() || getCharData() !== data) return null;
     if (!result) return null;
     if (result.empty && pinned.length) return existing;
 
@@ -874,7 +890,7 @@ function gatherAllItems() {
     items.push(...getGiftShop().items());
     return items;
 }
-async function checkForHiddenItemDiscovery(force = false) {
+async function checkForHiddenItemDiscovery(force = false, active=()=>true) {
     try {
         const s = getSettings();
         if (!s.discoveryEnabled && !force) { console.log(`[${MODULE_NAME}] 발견 체크 스킵 (기능 꺼짐)`); return; }
@@ -921,14 +937,16 @@ async function checkForHiddenItemDiscovery(force = false) {
             lorebookText ? `[로어북]\n${lorebookText}` : '',
         ].filter(Boolean).join('\n\n');
         // 최근 트리거 기록 — 모델이 "같은 장면 연장인지" 판단할 수 있게 같이 넘김
-        data.discovery.turnsSinceLastTrigger = (data.discovery.turnsSinceLastTrigger || 0) + 1;
+        if(!active())return;
+        const elapsedTurns=(data.discovery.turnsSinceLastTrigger || 0) + 1;
         const recentTriggerNote = data.discovery.lastTriggerSummary
-            ? `Recent trigger history: ${data.discovery.turnsSinceLastTrigger} AI turn(s) ago, you discovered: "${data.discovery.lastTriggerSummary}". Judge scene-continuation against this as instructed above.`
+            ? `Recent trigger history: ${elapsedTurns} AI turn(s) ago, you discovered: "${data.discovery.lastTriggerSummary}". Judge scene-continuation against this as instructed above.`
             : '';
         console.log(`[${MODULE_NAME}] 발견 체크 실행 — 최근 ${DISCOVERY_READ_COUNT}개 메시지 분석 중...`, { recentText, worldClass, wealthHint, profileContext, recentTriggerNote });
 
-        const result = parseJSON(await callAILight(buildDiscoveryCheckPrompt(recentText, worldClass, profileContext, wealthHint, houseCard?.location || '', excludeNames, recentTriggerNote, lang)));
-        if (getCharData() !== data) return null;
+        const result = parseJSON(await callAILight(buildDiscoveryCheckPrompt(recentText, worldClass, profileContext, wealthHint, houseCard?.location || '', excludeNames, recentTriggerNote, lang),active.signal));
+        if (!active() || getCharData() !== data) return null;
+        data.discovery.turnsSinceLastTrigger=elapsedTurns;
         console.log(`[${MODULE_NAME}] 발견 체크 결과:`, result);
         save(); // turnsSinceLastTrigger 증가분 저장
         if (!result?.triggered) { if (force) toastr.info('이번엔 트리거 안 됐어요 (정상 — 장면이 안 맞으면 그런 거예요)'); return; }
@@ -957,7 +975,45 @@ async function checkForHiddenItemDiscovery(force = false) {
 }
 
 // 탭을 옮겼다가 돌아와도 로딩 상태를 표시하고 같은 캐릭터의 중복 요청을 막는다.
-const houseLoadingByChar = new Map();
+const collectionJobs = new Map();
+function collectionKey(kind) {
+    return JSON.stringify([getCharKey(), currentRoomKey(), kind]);
+}
+function bindCollection(id, kind, tab, work) {
+    const button = document.getElementById(id);
+    if (!button) return;
+    const key = collectionKey(kind);
+    if (collectionJobs.has(key)) button.textContent = '수집 취소';
+    button.onclick = async () => {
+        const redraw = () => {
+            if (state.isPanelOpen && state.currentTab === tab && collectionKey(kind) === key) renderBody();
+        };
+        const previous = collectionJobs.get(key);
+        if (previous) {
+            collectionJobs.delete(key);
+            previous.controller.abort();
+            previous.cancel?.();
+            redraw();
+            return;
+        }
+        const job = { controller: new AbortController() };
+        const data = getCharData();
+        const active = () => collectionJobs.get(key) === job && collectionKey(kind) === key && getCharData() === data;
+        active.signal = job.controller.signal;
+        collectionJobs.set(key, job);
+        button.textContent = '수집 취소';
+        try {
+            await work(active, job);
+        } catch (e) {
+            if (active()) toastr.error(e.message);
+        } finally {
+            if (collectionJobs.get(key) === job) {
+                collectionJobs.delete(key);
+                redraw();
+            }
+        }
+    };
+}
 function houseLoadingMarkup(msg) {
     return `<div class="csr-house-loading" role="status" aria-live="polite">
         <div class="csr-road-scene" aria-hidden="true">
@@ -967,11 +1023,6 @@ function houseLoadingMarkup(msg) {
         <div class="csr-house-loading-label">${esc(msg)}</div>
     </div>`;
 }
-function showLoading(targetId, msg) {
-    houseLoadingByChar.set(getCharKey(), msg);
-    setInnerHTML(targetId, houseLoadingMarkup(msg));
-}
-
 // ─── 렌더링: 거주지 카드 ────────────────────
 function formatWorldClass(wc) {
     if (!wc) return '-';
@@ -1115,7 +1166,7 @@ function renderItemGrid(spaceKey) {
 }
 function renderFoodList(subtype) {
     const slot = getCharData()[subtype];
-    if (!slot) return `<div style="text-align:center;color:${CUTE.text};opacity:.6;font-size:12px;padding:20px">불러오는 중...</div>`;
+    if (!slot) return `<div style="text-align:center;color:${CUTE.text};opacity:.6;font-size:12px;padding:20px">${collectionJobs.has(collectionKey('food:'+subtype))?'불러오는 중...':'아직 수집한 목록이 없어요.'}</div>`;
     if (slot.empty) return `<div style="text-align:center;color:${CUTE.text};opacity:.6;font-size:12px;padding:20px">이 시대/세계관엔 해당 공간이 없어요.</div>`;
     return slot.list.map((f, idx) => {
         if (!f.unlocked) {
@@ -1135,15 +1186,15 @@ function renderFoodList(subtype) {
 // ─── 렌더링: 탭 본문 ────────────────────────
 function renderHouseTab() {
     const hasHouse = !!getCharData().house.current;
-    const loadingMessage = houseLoadingByChar.get(getCharKey());
+    const loadingMessage = collectionJobs.get(collectionKey('house'))?.message;
     return `
     <div style="padding:14px">
         <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">
             ${WORLD_CATS.map((c) => `<div class="csr-cat-chip" aria-pressed="${c === state.currentCategory}" data-cat="${esc(c)}" style="flex:none;padding:7px 12px;border-radius:999px;background:${c === state.currentCategory ? DEED.ink : '#fff'};color:${c === state.currentCategory ? DEED.bg : DEED.ink};border:1px solid ${DEED.line};font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap">${esc(c)}</div>`).join('')}
         </div>
         <input id="csr-ref-input" style="width:100%;border:1px solid ${DEED.line};background:#fff;border-radius:10px;padding:10px 12px;font-size:12px;color:${DEED.ink};margin-bottom:10px;box-sizing:border-box" placeholder="예: 뉴욕 맨하탄 · 조선 한성 · 해리포터-런던 · 비워두면 자동">
-        ${!hasHouse ? `<button id="csr-generate-btn" ${loadingMessage ? 'disabled' : ''} style="width:100%;padding:12px;border:none;border-radius:12px;background:${DEED.ink};color:${DEED.bg};font-weight:800;font-size:13px;cursor:pointer;margin-bottom:16px">집 생성하기</button>` : ''}
-        <div id="csr-deed-container">${loadingMessage ? houseLoadingMarkup(loadingMessage) : renderDeed()}</div>
+        ${!hasHouse ? `<button id="csr-generate-btn"  style="width:100%;padding:12px;border:none;border-radius:12px;background:${DEED.ink};color:${DEED.bg};font-weight:800;font-size:13px;cursor:pointer;margin-bottom:16px">집 생성하기</button>` : ''}
+        <div id="csr-deed-container">${loadingMessage ? houseLoadingMarkup(loadingMessage)+(hasHouse?'<button id="csr-move-btn">이사 취소</button>':'') : renderDeed()}</div>
     </div>`;
 }
 function renderItemsTab() {
@@ -1177,7 +1228,7 @@ function renderTab2Body() {
         <div style="display:flex;gap:8px">
             <button id="csr-food-reroll-btn" style="flex:1;padding:8px;border-radius:12px;border:none;background:${CUTE.mint};font-weight:800;font-size:11px;color:${CUTE.text};cursor:pointer">🔄 새로채우기</button>
             <button id="csr-food-bundle-inject-btn" style="flex:1;padding:8px;border-radius:12px;border:none;background:${bundleOn ? CUTE.yellow : CUTE.lav};font-weight:800;font-size:11px;color:${CUTE.text};cursor:pointer">${bundleOn ? '✅ 주입중' : '📡 목록 주입하기'}</button>
-        </div>` : ''}`;
+        </div>` : '<button id="csr-food-reroll-btn">불러오기</button>'}`;
     }
     if (state.currentSpace === 'secret') {
         const list = getCharData().secretCollection.list;
@@ -1603,7 +1654,7 @@ function renderBody() {
     }
 }
 
-async function chooseInitialProfileSources() {
+async function chooseInitialProfileSources(active=()=>true, job={}) {
     const ctx = SillyTavern.getContext();
     const char = ctx.characters?.[ctx.characterId];
     const identity = `${getCharKey()}|${ctx.chatId || ''}`;
@@ -1629,6 +1680,7 @@ async function chooseInitialProfileSources() {
             .filter(([, entry]) => !entry?.disable && typeof entry?.content === 'string' && entry.content.trim())
             .map(([uid, entry]) => ({ book, uid, title: entry.comment || (Array.isArray(entry.key) ? entry.key.join(', ') : String(entry.key || '')) || uid })) };
     }));
+    if(!active())return null;
     const choices = groups.flatMap((group) => group.entries);
     const data = getCharData();
     const previous = new Set((data.profileLoreSourceId === (kit?.book || 'original') ? data.profileLoreSelection || [] : [])
@@ -1642,12 +1694,13 @@ async function chooseInitialProfileSources() {
         <div style="font-size:11px;margin-bottom:11px">${kit ? '위브키트 현재 슬롯의 캐시트와 켜진 성격·킨크·NPC 정보를 읽어요.' : '현재 캐릭터 카드의 캐시트를 읽어요.'} 페르소나와 최근 대화는 기존대로 읽어요.</div>
         <div style="font-size:11px;font-weight:800;margin-bottom:7px">연결 로어북에서 추가할 항목</div>
         <div style="overflow-y:auto;min-height:0;flex:1;border:1px solid ${DEED.line};border-radius:9px;padding:8px">${groups.length ? groups.map((group) => `<div style="font-size:11px;font-weight:800;margin:8px 0 3px">${esc(group.book)}</div>${group.entries.length ? group.entries.map((entry) => `<label style="display:flex;gap:7px;align-items:start;font-size:11px;padding:3px 0;cursor:pointer"><input type="checkbox" data-source-idx="${choiceIndex++}" ${previous.has(`${entry.book}\u0000${entry.uid}`) ? 'checked' : ''}><span>${esc(entry.title)}</span></label>`).join('') : '<div style="font-size:10px;opacity:.6">활성 항목 없음</div>'}`).join('') : '<div style="font-size:11px;opacity:.6">연결된 로어북이 없어요.</div>'}</div>
-        <div style="font-size:10px;opacity:.6;margin-top:8px">선택한 항목은 첫 집 생성과 캐릭터 요약에 반영돼요.</div>
+        <div style="font-size:10px;opacity:.6;margin-top:8px">선택한 항목으로 첫 집을 만들고 선물상점 정보도 함께 분석해요.</div>
         <div style="display:flex;gap:8px;margin-top:12px"><button id="csr-source-cancel" style="flex:1;padding:9px;border:1px solid ${DEED.line};border-radius:9px;background:#fff;color:${DEED.ink};cursor:pointer">취소</button><button id="csr-source-confirm" style="flex:1;padding:9px;border:none;border-radius:9px;background:${DEED.ink};color:${DEED.bg};font-weight:800;cursor:pointer">이 자료로 생성</button></div>`;
     document.body.appendChild(modal);
     return new Promise((resolve) => {
         let settled = false;
         const finish = (selection) => { if (settled) return; settled = true; modal.remove(); resolve(selection); };
+        job.cancel=()=>finish(null);
         modal.querySelector('#csr-source-cancel').addEventListener('click', () => finish(null));
         modal.querySelector('#csr-source-confirm').addEventListener('click', async () => {
             if (`${getCharKey()}|${SillyTavern.getContext().chatId || ''}` !== identity) { finish(null); toastr.warning('대화가 바뀌었어요. 다시 선택해 주세요.'); return; }
@@ -1668,62 +1721,36 @@ function bindHouseTab() {
         state.currentCategory = el.dataset.cat;
         renderBody();
     }));
-    document.getElementById('csr-generate-btn')?.addEventListener('click', async (e) => {
-        const btn = e.currentTarget;
-        const charKey = getCharKey();
-        if (btn.disabled || houseLoadingByChar.has(charKey)) return;
-        btn.disabled = true;
-        const hint = document.getElementById('csr-ref-input')?.value || '';
-        try {
-            const choice = await chooseInitialProfileSources();
-            if (!choice) return;
-            const data = getCharData();
-            data.profileLoreSelection = choice.selected;
-            data.profileLoreSourceId = choice.sourceId;
-            save();
-            showLoading('csr-deed-container', '짐을 싣고 새 집으로 가는 중...');
-            const card = await generateHouse(hint, false);
-            if (!card && getCharKey() === charKey) toastr.error('생성에 실패했어요 (AI 응답을 JSON으로 해석하지 못함). 다시 시도하거나 콘솔(F12) 로그를 확인해보세요.');
-        } catch (e) { toastr.error(`생성 실패: ${e.message}`); }
-        finally {
-            houseLoadingByChar.delete(charKey);
-            if (state.isPanelOpen && state.currentTab === 'house' && getCharKey() === charKey) renderBody();
-        }
+    bindCollection('csr-generate-btn','house','house',async(active,job)=>{
+        const hint=document.getElementById('csr-ref-input')?.value||'';
+        const choice=await chooseInitialProfileSources(active,job);
+        if(!choice||!active())return;
+        const data=getCharData();
+        data.profileLoreSelection=choice.selected;
+        data.profileLoreSourceId=choice.sourceId;
+        save();
+        job.message='짐을 싣고 새 집으로 가는 중...';
+        if(state.currentTab==='house')setInnerHTML('csr-deed-container',houseLoadingMarkup(job.message));
+        const card=await generateHouse(hint,false,active,job);
+        if(!card&&active())toastr.error('거주지 생성에 실패했어요.');
     });
     bindDeedButtons();
 }
 function bindDeedButtons() {
-    document.getElementById('csr-move-btn')?.addEventListener('click', async () => {
-        const charKey = getCharKey();
-        if (houseLoadingByChar.has(charKey)) return;
-        const hint = document.getElementById('csr-ref-input')?.value || '';
-        showLoading('csr-deed-container', '새 거처로 이사 가는 중...');
-        try {
-            const card = await generateHouse(hint, true);
-            if (card) toastr.success('이사 완료!');
-            else if (getCharKey() === charKey) toastr.error('이사 실패 (AI 응답을 JSON으로 해석하지 못함). 다시 시도해보세요.');
-        } catch (e) { toastr.error(`이사 실패: ${e.message}`); }
-        finally {
-            houseLoadingByChar.delete(charKey);
-            if (state.isPanelOpen && state.currentTab === 'house' && getCharKey() === charKey) renderBody();
-        }
+    bindCollection('csr-move-btn','house','house',async(active,job)=>{
+        const hint=document.getElementById('csr-ref-input')?.value||'';
+        job.message='새 거처로 이사 가는 중...';
+        renderBody();
+        const card=await generateHouse(hint,true,active);
+        if(active()&&card)toastr.success('이사 완료!');
     });
-    document.getElementById('csr-lore-btn')?.addEventListener('click', async () => {
-        if (!getCharData().house.current) { toastr.warning('먼저 집을 생성해주세요.'); return; }
-        try {
-            const text = await exportLorebook();
-            if (!text) { toastr.error('변환에 실패했어요 (AI 응답이 비어있음). 다시 시도해보세요.'); return; }
-            const copied = await copyToClipboard(text);
-            if (copied) toastr.success('줄글로 정리해서 복사했어요!');
-            // 실패 시 showManualCopyModal이 이미 안내 모달을 띄워줌
-        } catch (e) { toastr.error(`처리 실패: ${e.message}`); }
+    bindCollection('csr-lore-btn','export','house',async active=>{
+        const text=await exportLorebook(active.signal);
+        if(!active())return;
+        if(!text)throw Error('줄글 변환에 실패했어요.');
+        if(await copyToClipboard(text))toastr.success('줄글로 정리해서 복사했어요!');
     });
-    document.getElementById('csr-apply-world-labels-btn')?.addEventListener('click', async (e) => {
-        const btn = e.currentTarget;
-        btn.disabled = true; const origText = btn.textContent; btn.textContent = '🔄 변경 중...';
-        try { await applyWorldLabelsToSpaces(); } catch (err) { toastr.error(`처리 실패: ${err.message}`); }
-        btn.disabled = false; btn.textContent = origText;
-    });
+    bindCollection('csr-apply-world-labels-btn','labels','house',active=>applyWorldLabelsToSpaces(active));
     document.querySelectorAll('.csr-history-item').forEach((el) => el.addEventListener('click', () => {
         showHistoryPopup(parseInt(el.dataset.idx));
     }));
@@ -1777,13 +1804,8 @@ function bindTab2Body() {
         }
     }));
 
-    document.getElementById('csr-food-reroll-btn')?.addEventListener('click', async () => {
-        const subtype = state.foodSubview;
-        setInnerHTML('csr-tab2-body', `<div style="text-align:center;padding:20px;color:${CUTE.text}">다시 채우는 중...</div>`);
-        try { await generateFoodList(subtype, true); } catch (e) { toastr.error(`생성 실패: ${e.message}`); }
-        setInnerHTML('csr-tab2-body', renderTab2Body());
-        bindTab2Body();
-    });
+    const subtype=state.foodSubview;
+    bindCollection('csr-food-reroll-btn','food:'+subtype,'items',active=>generateFoodList(subtype,!!getCharData()[subtype],active));
     document.getElementById('csr-food-bundle-inject-btn')?.addEventListener('click', () => {
         const nowOn = toggleFoodBundleInjection(state.foodSubview);
         toastr.success(nowOn ? '목록 주입을 시작했어요 (다음 턴부터 반영)' : '목록 주입을 해제했어요');
@@ -1792,24 +1814,10 @@ function bindTab2Body() {
         refreshHeaderInjectBadge();
     });
 
-    document.getElementById('csr-load-space-btn')?.addEventListener('click', async (e) => {
-        const btn = e.currentTarget;
-        if (btn.disabled) return; // 중복 클릭 방지 — 생성 중엔 또 안 눌리게
-        btn.disabled = true;
-        setInnerHTML('csr-item-grid', `<div style="grid-column:1/-1;text-align:center;padding:20px;color:${CUTE.text}">불러오는 중...</div>`);
-        try { await generateItemPool(state.currentSpace, false); } catch (e) { toastr.error(`생성 실패: ${e.message}`); }
-        setInnerHTML('csr-tab2-body', renderTab2Body());
-        bindTab2Body();
-    });
-    document.getElementById('csr-room-reroll-btn')?.addEventListener('click', async (e) => {
-        const btn = e.currentTarget;
-        if (btn.disabled) return;
-        btn.disabled = true;
-        setInnerHTML('csr-item-grid', `<div style="grid-column:1/-1;text-align:center;padding:20px;color:${CUTE.text}">다시 채우는 중...</div>`);
-        try { await generateItemPool(state.currentSpace, true); } catch (e) { toastr.error(`생성 실패: ${e.message}`); }
-        setInnerHTML('csr-tab2-body', renderTab2Body());
-        bindTab2Body();
-    });
+    const space=state.currentSpace;
+    for(const [id,reroll] of [['csr-load-space-btn',false],['csr-room-reroll-btn',true]]){
+        bindCollection(id,'space:'+space,'items',active=>generateItemPool(space,reroll,active));
+    }
     document.querySelectorAll('.csr-item-slot').forEach((el) => el.addEventListener('click', async () => {
         const idx = parseInt(el.dataset.idx);
         if (el.dataset.action === 'unlock') {
@@ -1827,11 +1835,8 @@ async function openFoodSubview(subtype) {
     state.foodSubview = subtype;
     setInnerHTML('csr-tab2-body', renderTab2Body());
     bindTab2Body();
-    const data = getCharData();
-    if (!data[subtype]) {
-        try { await generateFoodList(subtype, false); } catch (e) { toastr.error(`생성 실패: ${e.message}`); }
-        setInnerHTML('csr-tab2-body', renderTab2Body());
-        bindTab2Body();
+    if(!getCharData()[subtype]&&!collectionJobs.has(collectionKey('food:'+subtype))){
+        document.getElementById('csr-food-reroll-btn')?.click();
     }
 }
 
@@ -2056,10 +2061,7 @@ function bindSettingsTabInner() {
         toastr.success(s.discoveryEnabled ? '발견 기능 켜짐' : '발견 기능 꺼짐');
         renderBody();
     });
-    document.getElementById('csr-discovery-test-btn')?.addEventListener('click', async () => {
-        try { await checkForHiddenItemDiscovery(true); } catch (err) { console.warn(`[${MODULE_NAME}]`, err.message); }
-        renderBody();
-    });
+    bindCollection('csr-discovery-test-btn','discovery-test','settings',active=>checkForHiddenItemDiscovery(true,active));
     document.getElementById('csr-lang')?.addEventListener('change', (e) => {
         const s = getSettings(); s.outputLanguage = e.target.value; save();
         toastr.success(e.target.value === 'en' ? 'Output language set to English' : '출력 언어가 한국어로 설정됐어요');

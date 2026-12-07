@@ -11,7 +11,7 @@ const source = readFileSync(new URL('./index.js', import.meta.url), 'utf8')
     .replace('export async function onActivate()', 'async function onActivate()')
     .replace(/jQuery\(async \(\) => \{[\s\S]*$/, '');
 
-async function runScenario(tabAtCompletion) {
+async function runScenario(tabAtCompletion,cancel=false) {
     let resolveRequest;
     const pending = new Promise(resolve => { resolveRequest = resolve; });
     const elements = new Map();
@@ -21,7 +21,7 @@ async function runScenario(tabAtCompletion) {
     };
     const appContext = { extensionSettings: {}, characters: [{ avatar: 'a' }], characterId: 0, saveSettingsDebounced() {} };
     const sandbox = {
-        window: {}, structuredClone, console, Map,
+        window: {}, structuredClone, console, Map, AbortController,
         SillyTavern: { getContext: () => appContext },
         document: { getElementById: id => elements.get(id) || null, querySelectorAll: () => [] },
         toastr: { error() {}, success() {} },
@@ -35,20 +35,22 @@ async function runScenario(tabAtCompletion) {
     element('csr-generate-btn'); element('csr-ref-input'); element('csr-deed-container'); element('csr-content');
     vm.runInContext('bindHouseTab()', sandbox);
     const button = element('csr-generate-btn');
-    const first = button.handlers.click({ currentTarget: button });
+    const first = button.onclick();
     await Promise.resolve();
     assert.match(element('csr-deed-container').innerHTML, /csr-moving-truck/);
     assert.match(vm.runInContext('renderHouseTab()', sandbox), /짐을 싣고 새 집으로 가는 중/);
-    button.disabled = false; // Simulate the tab rebuilding the button mid-request.
-    await button.handlers.click({ currentTarget: button });
-    assert.equal(vm.runInContext('houseLoadingByChar.size', sandbox), 1);
+    vm.runInContext('bindHouseTab()',sandbox);
+    assert.equal(button.textContent,'수집 취소');
+    if(cancel)await button.onclick();
+    assert.equal(vm.runInContext('collectionJobs.size', sandbox), cancel ? 0 : 1);
     vm.runInContext(`state.currentTab = ${JSON.stringify(tabAtCompletion)}`, sandbox);
     resolveRequest();
     await first;
-    assert.equal(vm.runInContext('houseLoadingByChar.size', sandbox), 0);
+    assert.equal(vm.runInContext('collectionJobs.size', sandbox), 0);
     assert.equal(renderCount, tabAtCompletion === 'house' ? 1 : 0);
 }
 
 await runScenario('items');
+await runScenario('house',true);
 await runScenario('house');
 console.log('house loading tab scenarios passed');

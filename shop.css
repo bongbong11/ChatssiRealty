@@ -150,3 +150,5 @@ body.csr-st-theme #csr-tabs .csr-tab-btn[aria-current="page"]{border-bottom-colo
     box-shadow:inset 0 -3px currentColor;
   }
 }
+
+#csr-shop .shop-list{max-height:min(40vh,22rem);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--csr-page-tone,#b6a5c6) transparent}
