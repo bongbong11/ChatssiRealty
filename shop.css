@@ -99,13 +99,9 @@ body.csr-st-theme #csr-tabs .csr-tab-btn[aria-current="page"]{border-bottom-colo
     --csr-tint-5: oklch(from var(--csr-seed) .70 clamp(.06,c,.15) calc(h - 111));
     --csr-tone: var(--csr-tint-1);
   }
-  body.csr-st-theme [data-tab="items"],
   body.csr-st-theme :is([data-analysis],[data-find],[id*="reroll"],#csr-pantry-btn,#csr-fridge-btn) { --csr-tone:var(--csr-tint-2) }
-  body.csr-st-theme [data-tab="shop"],
   body.csr-st-theme :is(.shop-prices button,#csr-modal-pin,#csr-discovery-save,.gift-result .shop-actions button:first-child) { --csr-tone:var(--csr-tint-3) }
-  body.csr-st-theme [data-tab="discovery"],
   body.csr-st-theme :is(.shop-targets button,[id$="-inject"],#csr-food-bundle-inject-btn,.gift-record .shop-actions button:first-child) { --csr-tone:var(--csr-tint-4) }
-  body.csr-st-theme [data-tab="settings"],
   body.csr-st-theme :is([data-view-analysis],[data-add],#csr-full-wipe-btn) { --csr-tone:var(--csr-tint-5) }
 
   body.csr-st-theme :is(#csr-tabs,#csr-content,#csr-shop-dialog,body>[id^="csr-"]:not(#csr-float))
@@ -130,9 +126,15 @@ body.csr-st-theme #csr-tabs .csr-tab-btn[aria-current="page"]{border-bottom-colo
   body.csr-st-theme #csr-float[data-active-tab="shop"] {--csr-page-tone:var(--csr-tint-3)}
   body.csr-st-theme #csr-float[data-active-tab="discovery"] {--csr-page-tone:var(--csr-tint-4)}
   body.csr-st-theme #csr-float[data-active-tab="settings"] {--csr-page-tone:var(--csr-tint-5)}
-  body.csr-st-theme #csr-float #csr-tabs [aria-current="page"] {
+  body.csr-st-theme #csr-float #csr-tabs,
+  body.csr-st-theme #csr-float #csr-tabs .csr-tab-btn {
     --csr-fill:var(--csr-page-bg);
     background:var(--csr-fill)!important;
+  }
+  body.csr-st-theme #csr-float #csr-tabs .csr-tab-btn {border-bottom-color:transparent!important}
+  body.csr-st-theme #csr-float #csr-tabs .csr-tab-btn[aria-current="page"] {
+    border-bottom-color:currentColor!important;
+    box-shadow:none;
   }
   body.csr-st-theme #csr-float #csr-content {
     background:var(--csr-page-bg)!important;
