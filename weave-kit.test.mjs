@@ -234,7 +234,7 @@ assert.throws(()=>run('validateBackup(JSON.stringify({format:"ChatssiRealty-back
 // The account receipt survives extension reset and restoring an older extension backup.
 sandbox.navigator={};
 sandbox.document={getElementById:()=>null};
-sandbox.toastr={success(){}};
+sandbox.toastr={success(){},error(){}};
 run('refreshHeaderPoints=()=>{}');
 const beforeReward=run('getSettings().points');
 await run('claimWelcome()');
@@ -276,7 +276,7 @@ assert.equal(recovered.settings.perChar['nested.png'].roomOverrides['chat:nested
 assert.throws(()=>run("recoverBackup('{broken')"));
 run('getSettings().points=777;getSettings().perChar={existing:emptyRoom()}');
 const backupsBefore=run('savedBackups().length');
-run('applyRecoveredBackup(backupChoices(recoverBackup(partial))[0])');
+run('applyRecoveredBackup({...backupChoices(recoverBackup(partial))[0],characterKey:getCharKey()})');
 assert.equal(run('getSettings().points'),777);
 assert.equal(run('savedBackups().length'),backupsBefore+1);
 assert.ok(run('JSON.parse(savedBackups()[0].raw).room'));
@@ -327,5 +327,10 @@ assert.equal(JSON.stringify(run('getSettings().perChar.existing')),otherCharacte
 assert.ok(run("JSON.parse(savedBackups()[0].raw).room.house.current.name==='target before restore'"));
 context.chatId='backup-source';
 assert.equal(run("getCharData().shopRooms['chat:backup-source'].items[0].name"),'source gift');
+assert.equal(run('backupChoices(recoverBackup(roomBackup),getCharKey()).length'),1);
+assert.equal(run("backupChoices(recoverBackup(roomBackup),'another-character.png').length"),0);
+assert.throws(()=>run("applyRecoveredBackup({...backupChoices(recoverBackup(roomBackup))[0],characterKey:'another-character.png'})"));
+assert.ok(!run('renderBackupList()').includes('data-backup-restore'));
+assert.ok(run('renderBackupList()').includes('data-backup-export'));
 run('SillyTavern.getContext().extensionSettings[MODULE_NAME]=structuredClone(defaultSettings)');
 assert.equal(run('welcomeClaimed()'),true);

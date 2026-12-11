@@ -416,9 +416,10 @@ function roomSnapshot(source,sourceKey,targetKey) {
     if(shopRooms?.[sourceKey])data.shopRooms={[targetKey]:shopRooms[sourceKey]};
     return data;
 }
-function backupChoices(recovered) {
+function backupChoices(recovered,onlyCharacter) {
     const choices=[];
     for(const [characterKey,base] of Object.entries(recovered.settings.perChar)){
+        if(onlyCharacter&&characterKey!==onlyCharacter)continue;
         for(const [key,data] of Object.entries(base.roomOverrides||{})){
             choices.push({characterKey,key,room:data,label:characterKey+' / '+key.replace(/^chat:/,'')});
         }
@@ -431,7 +432,7 @@ function backupChoices(recovered) {
     return choices;
 }
 function chooseBackupRoom(choices) {
-    if(!choices.length)throw Error('복원할 채팅방 기록이 없어요.');
+    if(!choices.length)throw Error('이 캐릭터에 해당하는 채팅방 기록이 없어요.');
     if(choices.length===1)return Promise.resolve(choices[0]);
     return new Promise(resolve=>{
         const dialog=document.createElement('dialog');
@@ -449,7 +450,7 @@ async function previewBackup(raw) {
         if(!currentRoomKey())throw Error('복원할 채팅방을 먼저 열어 주세요.');
         const target=getCharData(),key=currentRoomKey(),character=getCharKey();
         const recovered=recoverBackup(raw);
-        const source=await chooseBackupRoom(backupChoices(recovered));
+        const source=await chooseBackupRoom(backupChoices(recovered,character));
         if(!source)return;
         const {Popup,POPUP_RESULT}=SillyTavern.getContext();
         const details='불러올 기록 '+source.label+'\n복원할 현재 채팅방 '+key.replace(/^chat:/,'')+
@@ -464,6 +465,7 @@ async function previewBackup(raw) {
 function applyRecoveredBackup(source) {
     const key=currentRoomKey(),base=getCharacterStore(),previous=getCharData();
     if(!key||!source?.room)throw Error('복원할 채팅방을 선택해 주세요.');
+    if(source.characterKey!==getCharKey())throw Error('같은 캐릭터의 기록만 불러올 수 있어요.');
     const replacement=roomSnapshot(source.room,source.key,key);
     createBackup('복원 전 자동 사본');
     try{
@@ -494,17 +496,16 @@ function renderBackupList() {
     const entries=savedBackups().filter(entry=>!entry.characterKey||(entry.characterKey===getCharKey()&&entry.roomKey===currentRoomKey()));
     return '<details id="csr-backup-list"><summary>이 채팅방 백업 · '+entries.length+'개</summary>'+
         entries.map(entry=>'<div class="csr-backup-row"><span>'+esc(entry.roomKey?entry.roomKey.replace(/^chat:/,''):'기존 전체 백업')+' · '+esc(new Date(entry.createdAt).toLocaleString())+'<small>'+esc(entry.label)+'</small></span>'+
-            '<button data-backup-restore="'+esc(entry.id)+'">복원</button><button data-backup-export="'+esc(entry.id)+'">파일 저장</button>'+
+            '<button data-backup-export="'+esc(entry.id)+'">파일 저장</button>'+
             '<button data-backup-delete="'+esc(entry.id)+'" aria-label="백업 삭제">🗑</button></div>').join('')+'</details>';
 }
 function bindBackupList() {
-    for(const action of ['restore','export','delete']){
+    for(const action of ['export','delete']){
         document.querySelectorAll('[data-backup-'+action+']').forEach(button=>{
             button.onclick=async()=>{
                 const id=button.getAttribute('data-backup-'+action);
                 const entry=savedBackups().find(value=>value.id===id);
                 if(!entry)return;
-                if(action==='restore'){await previewBackup(entry.raw);return;}
                 if(action==='export'){exportBackup(entry);return;}
                 const {Popup,POPUP_RESULT}=SillyTavern.getContext();
                 if(await Popup.show.confirm('백업 삭제','선택한 백업만 삭제할까요? 현재 사용 중인 기록은 유지돼요.')!==POPUP_RESULT.AFFIRMATIVE)return;
@@ -517,21 +518,34 @@ function bindBackupList() {
 }
 function showInheritance() {
     if(!currentRoomKey()){toastr.warning('채팅방을 먼저 열어 주세요.');return;}
-    const base=getCharacterStore(),key=currentRoomKey(),target=getCharData();
+    const base=getCharacterStore(),key=currentRoomKey(),target=getCharData(),character=getCharKey();
     const keys=[...new Set([...Object.keys(base.roomOverrides||{}),...Object.keys(base.shopRooms||{})])].filter(k=>k!==key);
+    const backups=savedBackups().filter(entry=>!entry.characterKey||entry.characterKey===character);
     const dialog=document.createElement('dialog');
     dialog.id='csr-shop-dialog';dialog.style.height='fit-content';
-    dialog.innerHTML='<h3>기록 불러오기</h3><select aria-label="이전 채팅방"><option value="legacy">기존 캐릭터 공용 기록</option>'+
-        keys.map(k=>'<option value="'+esc(k)+'">'+esc(k.slice(5))+'</option>').join('')+
-        '</select><p>집·소지품·발견·선물과 분석 정보를 현재 방에 복사해요. 현재 방의 기록은 교체돼요.</p><div class="shop-actions"><button data-copy>이전 방에서 계승</button><button data-file>백업 파일 선택</button><button data-close>닫기</button></div>';
+    dialog.innerHTML='<h3>기록 불러오기</h3><select aria-label="불러올 기록">'+
+        '<optgroup label="저장된 백업">'+backups.map((entry,i)=>'<option value="backup:'+i+'">'+
+            esc(entry.roomKey?entry.roomKey.replace(/^chat:/,''):'기존 백업')+' · '+esc(new Date(entry.createdAt).toLocaleString())+' · '+esc(entry.label)+'</option>').join('')+'</optgroup>'+
+        '<optgroup label="같은 캐릭터의 다른 채팅방">'+keys.map((k,i)=>'<option value="room:'+i+'">'+esc(k.slice(5))+'</option>').join('')+
+        '<option value="legacy">기존 캐릭터 공용 기록</option></optgroup></select>'+
+        '<p>선택한 시점이나 이전 방의 집·소지품·발견·선물·분석을 현재 방에 불러와요. 포인트는 유지돼요.</p>'+
+        '<div class="shop-actions"><button data-copy>선택한 기록 불러오기</button><button data-file>백업 파일 선택</button><button data-close>닫기</button></div>';
     dialog.querySelector('[data-close]').onclick=()=>{dialog.close();dialog.remove();};
     dialog.querySelector('[data-file]').onclick=()=>{dialog.close();restoreBackup();};
     dialog.querySelector('[data-copy]').onclick=async()=>{
         const selected=dialog.querySelector('select').value;
+        if(currentRoomKey()!==key||getCharKey()!==character||getCharData()!==target)return;
+        if(selected.startsWith('backup:')){
+            const entry=backups[Number(selected.slice(7))];
+            dialog.close();
+            if(entry)await previewBackup(entry.raw);
+            return;
+        }
         const {Popup,POPUP_RESULT}=SillyTavern.getContext();
-        if(await Popup.show.confirm('기록 계승','현재 방의 기록을 선택한 기록으로 교체할까요?')!==POPUP_RESULT.AFFIRMATIVE)return;
-        if(currentRoomKey()!==key||getCharData()!==target)return;
-        inheritRoom(selected);dialog.close();dialog.remove();renderBody();toastr.success('기록 계승 완료');
+        if(await Popup.show.confirm('기록 불러오기','현재 방의 기록을 선택한 기록으로 교체할까요? 현재 방의 사본을 먼저 보관해요.')!==POPUP_RESULT.AFFIRMATIVE)return;
+        if(currentRoomKey()!==key||getCharKey()!==character||getCharData()!==target)return;
+        const source=selected==='legacy'?'legacy':keys[Number(selected.slice(5))];
+        inheritRoom(source);dialog.close();dialog.remove();renderBody();toastr.success('기록 불러오기 완료');
     };
     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
     document.body.append(dialog);dialog.showModal();
