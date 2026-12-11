@@ -197,5 +197,44 @@ run('resetCurrentRoom(false)');
 assert.equal(run('getCharData().spaces.desk'),undefined);
 assert.equal(run('getCharData().shopRooms'),undefined);
 context.chatId='other-room';
-assert.equal(run('getCharData().house.current.name'),'legacy');
-assert.equal(run("getCharData().shopRooms['chat:other-room'].items[0]"),2);
+assert.equal(run('getCharData().house.current'),null);
+assert.equal(run("getCharData().shopRooms"),undefined);
+
+// Each room owns its data. Inheritance remaps shop keys and copies all records.
+context.chatId='source-room';
+run("Object.assign(getCharData(),{house:{current:{name:'source house'},history:[]},spaces:{desk:{items:[{name:'pen'}]}},generationHistory:[{name:'old item'}],shopRooms:{'chat:source-room':{profile:{world:'fantasy'},items:[{name:'gift',injected:true}],pending:{name:'pending'}}}})");
+context.chatId='new-room';
+assert.equal(run('getCharData().house.current'),null);
+run("inheritRoom('chat:source-room')");
+assert.equal(run('getCharData().house.current.name'),'source house');
+assert.equal(run("getCharData().shopRooms['chat:new-room'].items[0].name"),'gift');
+run("getCharData().shopRooms['chat:new-room'].items[0].name='copied'");
+context.chatId='source-room';
+assert.equal(run("getCharData().shopRooms['chat:source-room'].items[0].name"),'gift');
+const pointsBeforeReset=run('getSettings().points');
+context.chatId='new-room';
+run('resetCurrentRoom()');
+assert.equal(run('getSettings().points'),pointsBeforeReset);
+assert.equal(run('getCharData().characterProfileSummary'),undefined);
+context.chatId='source-room';
+assert.equal(run("getCharData().shopRooms['chat:source-room'].items[0].name"),'gift');
+run('getCharData().spaceLabels={};getCharData().shopRooms.empty={items:[]};cleanUnusedData()');
+assert.equal(run('getCharData().spaceLabels'),undefined);
+assert.ok(run('getCharData().shopRooms.empty'));
+sandbox.backup=JSON.stringify({format:'ChatssiRealty-backup',version:1,settings:settings.chatssi_realestate});
+assert.equal(run("validateBackup(backup).perChar['hero.png'].roomOverrides['chat:source-room'].shopRooms['chat:source-room'].items[0].name"),'gift');
+assert.throws(()=>run("validateBackup('{}')"));
+
+// The account receipt survives extension reset and restoring an older extension backup.
+sandbox.navigator={};
+sandbox.document={getElementById:()=>null};
+sandbox.toastr={success(){}};
+run('refreshHeaderPoints=()=>{}');
+const beforeReward=run('getSettings().points');
+await run('claimWelcome()');
+await run('claimWelcome()');
+assert.equal(run('getSettings().points'),beforeReward+5000);
+run('SillyTavern.getContext().extensionSettings[MODULE_NAME]=validateBackup(backup)');
+assert.equal(run('welcomeClaimed()'),true);
+run('SillyTavern.getContext().extensionSettings[MODULE_NAME]=structuredClone(defaultSettings)');
+assert.equal(run('welcomeClaimed()'),true);

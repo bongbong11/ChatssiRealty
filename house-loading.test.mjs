@@ -88,7 +88,7 @@ context.chatId = 'new-a';
 assert.deepEqual(shop.items(), []);
 const commitProfile = await shop.analyzeInitial(()=>true,{});
 commitProfile();
-assert.equal(perChar['hero-0'].shopRooms['chat:new-a'].profile.world, 'new-a');
+assert.equal(perChar['hero-0'].roomOverrides['chat:new-a'].shopRooms['chat:new-a'].profile.world, 'new-a');
 context.extensionSettings = JSON.parse(JSON.stringify(context.extensionSettings));
 await vm.runInContext('onActivate()', startup);
 context.characters = characters;
