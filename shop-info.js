@@ -70,7 +70,7 @@ export function latestInfo(ctx,patterns=[]){
 }
 export function bindInfo(host,ctx,settings,save){
     const patterns=settings.infoBlockPatterns??=[];
-    host.innerHTML='<summary>선물상점 인포블록</summary><div class="info-form"><label>답변 속 날짜·장소 또는 문구 <input data-term placeholder="비워 두면 전체 후보 찾기"></label><button data-find>후보 찾기</button><select data-choices hidden aria-label="인포블록 후보"></select><details data-manual><summary>구분자 직접 입력</summary><label>시작<input data-start></label><label>끝<input data-end></label></details><pre data-preview aria-live="polite">최근 AI 답변에서 등록할 범위를 찾아 주세요.</pre><button data-add disabled>이 형식 등록</button><div data-list></div></div>';
+    host.innerHTML='<summary>선물상점 인포블록</summary><div class="info-form"><p class="csr-info-help">선물을 뽑을 때 시기·날짜 등의 정보를 확인할 수 있도록, 인포블럭 위치를 지정해 주세요.</p><label>답변 속 날짜·장소 또는 문구 <input data-term placeholder="비워 두면 전체 후보 찾기"></label><button data-find>후보 찾기</button><select data-choices hidden aria-label="인포블록 후보"></select><details data-manual><summary>구분자 직접 입력</summary><label>시작<input data-start></label><label>끝<input data-end></label></details><pre data-preview aria-live="polite">최근 AI 답변에서 등록할 범위를 찾아 주세요.</pre><button data-add disabled>이 형식 등록</button><div data-list></div></div>';
     const q=k=>host.querySelector('[data-'+k+']');
     let selected=null,results=[];
     function preview(p,sample){
