@@ -156,7 +156,7 @@ body.csr-st-theme #csr-tabs .csr-tab-btn[aria-current="page"]{border-bottom-colo
 #csr-shop .shop-list{max-height:min(40vh,22rem);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--csr-page-tone,#b6a5c6) transparent}
 .csr-welcome-row{background:#2b3a55;padding:3px 12px 0;flex-shrink:0;text-align:center}
 #csr-welcome-gift{border:0;background:transparent;font-size:20px;line-height:1.3;cursor:pointer}
-#csr-restore-btn,#csr-inherit-btn,#csr-clean-btn{width:100%;padding:9px;border:1px solid #d8d2c2;border-radius:12px;background:#fff;color:#2b3a55;font:800 12px system-ui;cursor:pointer}
+#csr-inherit-btn,#csr-clean-btn{width:100%;padding:9px;border:1px solid #d8d2c2;border-radius:12px;background:#fff;color:#2b3a55;font:800 12px system-ui;cursor:pointer}
 #csr-shop-dialog select{width:100%;max-width:100%}
 #csr-backup-list{padding:8px 10px;border:1px solid var(--csr-line,#d8d2c2);border-radius:10px;font-size:12px}
 #csr-backup-list summary{cursor:pointer;font-weight:700}

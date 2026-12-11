@@ -292,9 +292,10 @@ function savedBackups() {
     return settings[BACKUP_STORE]??=[];
 }
 function createBackup(label='직접 만든 백업') {
-    const payload={format:'ChatssiRealty-backup',version:2,createdAt:new Date().toISOString(),
-        settings:backupSettings(getSettings())};
-    const entry={id:uid(),label,createdAt:payload.createdAt,raw:JSON.stringify(payload)};
+    if(!currentRoomKey())throw Error('채팅방을 먼저 열어 주세요.');
+    const payload={format:'ChatssiRealty-backup',version:3,createdAt:new Date().toISOString(),
+        characterKey:getCharKey(),roomKey:currentRoomKey(),room:roomSnapshot(getCharData(),currentRoomKey(),currentRoomKey())};
+    const entry={id:uid(),label,characterKey:payload.characterKey,roomKey:payload.roomKey,createdAt:payload.createdAt,raw:JSON.stringify(payload)};
     savedBackups().unshift(entry);
     save();
     return entry;
@@ -302,7 +303,10 @@ function createBackup(label='직접 만든 백업') {
 function exportBackup(entry) {
     const url=URL.createObjectURL(new Blob([entry.raw],{type:'application/json'}));
     const link=document.createElement('a');
-    link.href=url;link.download='ChatssiRealty-'+entry.id+'.json';link.click();
+    const name=(entry.roomKey||'기존백업').replace(/^chat:/,'').replace(/[\\/:*?"<>|]/g,'_');
+    const date=new Date(entry.createdAt);
+    const stamp=[date.getFullYear(),date.getMonth()+1,date.getDate(),date.getHours(),date.getMinutes(),date.getSeconds()].map(value=>String(value).padStart(2,'0')).join('-');
+    link.href=url;link.download=name+'-'+stamp+'.json';link.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 function downloadBackup() {
@@ -317,8 +321,10 @@ function recoverBackup(text) {
         return value;
     });
     const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
-    const data=payload?.settings;
-    if(payload?.format!=='ChatssiRealty-backup'||![1,2].includes(payload.version)||!object(data)||!object(data.perChar)){
+    const single=payload?.version===3;
+    if(single&&(!payload.characterKey||!payload.roomKey||typeof payload.characterKey!=='string'||typeof payload.roomKey!=='string'))throw Error('백업의 채팅방 식별값이 없어요.');
+    const data=single?{perChar:{[payload.characterKey]:{...emptyRoom(),roomOverrides:{[payload.roomKey]:payload.room}}}}:payload?.settings;
+    if(payload?.format!=='ChatssiRealty-backup'||![1,2,3].includes(payload.version)||!object(data)||!object(data.perChar)){
         throw Error('그남의 집 백업 형식을 읽을 수 없어요. 원본 파일은 보존돼요.');
     }
     const warnings=[];
@@ -400,34 +406,71 @@ function recoverBackup(text) {
         perChar[key]=base;
     }
     if(Object.keys(data.perChar).length&&!Object.keys(perChar).length)throw Error('복구할 수 있는 캐릭터 기록을 찾지 못했어요. 원본 파일과 현재 기록은 보존돼요.');
-    return {settings:{perChar},warnings,characters:Object.keys(perChar).length,rooms,items};
+    return {settings:{perChar},warnings,characters:Object.keys(perChar).length,rooms,items,single};
 }
 function validateBackup(text) {
     return recoverBackup(text).settings;
 }
+function roomSnapshot(source,sourceKey,targetKey) {
+    const {roomOverrides,shopRooms,legacyRoomOwner,...data}=structuredClone(source);
+    if(shopRooms?.[sourceKey])data.shopRooms={[targetKey]:shopRooms[sourceKey]};
+    return data;
+}
+function backupChoices(recovered) {
+    const choices=[];
+    for(const [characterKey,base] of Object.entries(recovered.settings.perChar)){
+        for(const [key,data] of Object.entries(base.roomOverrides||{})){
+            choices.push({characterKey,key,room:data,label:characterKey+' / '+key.replace(/^chat:/,'')});
+        }
+        if(recovered.single)continue;
+        for(const key of Object.keys(base.shopRooms||{})){
+            if(!base.roomOverrides?.[key])choices.push({characterKey,key,room:base,label:characterKey+' / '+key.replace(/^chat:/,'')+'（기존 기록）'});
+        }
+        choices.push({characterKey,key:'legacy',room:base,label:characterKey+' / 기존 공용 기록'});
+    }
+    return choices;
+}
+function chooseBackupRoom(choices) {
+    if(!choices.length)throw Error('복원할 채팅방 기록이 없어요.');
+    if(choices.length===1)return Promise.resolve(choices[0]);
+    return new Promise(resolve=>{
+        const dialog=document.createElement('dialog');
+        dialog.id='csr-shop-dialog';dialog.style.height='fit-content';
+        dialog.innerHTML='<h3>복원할 채팅방 선택</h3><select>'+choices.map((choice,i)=>'<option value="'+i+'">'+esc(choice.label)+'</option>').join('')+'</select><div class="shop-actions"><button data-select>선택</button><button data-cancel>취소</button></div>';
+        let selected;
+        dialog.querySelector('[data-select]').onclick=()=>{selected=choices[Number(dialog.querySelector('select').value)];dialog.close();};
+        dialog.querySelector('[data-cancel]').onclick=()=>dialog.close();
+        dialog.addEventListener('close',()=>{dialog.remove();resolve(selected);},{once:true});
+        document.body.append(dialog);dialog.showModal();
+    });
+}
 async function previewBackup(raw) {
     try{
+        if(!currentRoomKey())throw Error('복원할 채팅방을 먼저 열어 주세요.');
+        const target=getCharData(),key=currentRoomKey(),character=getCharKey();
         const recovered=recoverBackup(raw);
-        const original=getSettings();
+        const source=await chooseBackupRoom(backupChoices(recovered));
+        if(!source)return;
         const {Popup,POPUP_RESULT}=SillyTavern.getContext();
-        const details='캐릭터 '+recovered.characters+'개 · 저장 묶음 '+recovered.rooms+'개 · 물건 '+recovered.items+'개'+
+        const details='불러올 기록 '+source.label+'\n복원할 현재 채팅방 '+key.replace(/^chat:/,'')+
             '\n\n'+(recovered.warnings.length?recovered.warnings.join('\n'):'손상된 항목을 발견하지 못했어요.')+
-            '\n\n이 내용으로 전체 기록을 복원할까요? 현재 기록은 복구용 백업으로 먼저 보관하고, 포인트는 유지해요.';
-        if(await Popup.show.confirm('복구 미리보기',esc(details).replace(/\n/g,'<br>'))!==POPUP_RESULT.AFFIRMATIVE)return;
-        if(getSettings()!==original)throw Error('저장 상태가 바뀌었어요. 복원 미리보기를 다시 열어 주세요.');
-        applyRecoveredBackup(recovered);
-        renderBody();toastr.success('기록 복원 완료');
+            '\n\n선택한 방의 기록으로 현재 방만 교체할까요? 현재 방의 사본을 먼저 보관하고 포인트는 유지해요.';
+        if(await Popup.show.confirm('채팅방 복구 미리보기',esc(details).replace(/\n/g,'<br>'))!==POPUP_RESULT.AFFIRMATIVE)return;
+        if(getCharKey()!==character||currentRoomKey()!==key||getCharData()!==target)throw Error('채팅방이 바뀌었어요. 다시 선택해 주세요.');
+        applyRecoveredBackup(source);
+        renderBody();toastr.success('이 채팅방 기록 복원 완료');
     }catch(e){toastr.error(e.message);}
 }
-function applyRecoveredBackup(recovered) {
-    const settings=getSettings();
-    const previous=settings.perChar;
+function applyRecoveredBackup(source) {
+    const key=currentRoomKey(),base=getCharacterStore(),previous=getCharData();
+    if(!key||!source?.room)throw Error('복원할 채팅방을 선택해 주세요.');
+    const replacement=roomSnapshot(source.room,source.key,key);
     createBackup('복원 전 자동 사본');
     try{
-        settings.perChar=structuredClone(recovered.settings.perChar);
+        base.roomOverrides[key]=replacement;
         save();
     }catch(error){
-        settings.perChar=previous;
+        base.roomOverrides[key]=previous;
         throw error;
     }
 }
@@ -439,7 +482,7 @@ function restoreBackup() {
         try{
             const raw=await input.files[0].text();
             // Keep the exact source even if its format cannot be recovered.
-            savedBackups().unshift({id:uid(),label:'가져온 파일 · '+input.files[0].name,createdAt:new Date().toISOString(),raw});
+            savedBackups().unshift({id:uid(),label:'가져온 파일 · '+input.files[0].name,characterKey:getCharKey(),roomKey:currentRoomKey(),createdAt:new Date().toISOString(),raw});
             save();
             await previewBackup(raw);
             if(state.isPanelOpen&&state.currentTab==='settings')renderBody();
@@ -448,8 +491,9 @@ function restoreBackup() {
     input.click();
 }
 function renderBackupList() {
-    return '<details id="csr-backup-list"><summary>백업 목록 · '+savedBackups().length+'개</summary>'+
-        savedBackups().map(entry=>'<div class="csr-backup-row"><span>'+esc(entry.label)+'<small>'+esc(new Date(entry.createdAt).toLocaleString())+'</small></span>'+
+    const entries=savedBackups().filter(entry=>!entry.characterKey||(entry.characterKey===getCharKey()&&entry.roomKey===currentRoomKey()));
+    return '<details id="csr-backup-list"><summary>이 채팅방 백업 · '+entries.length+'개</summary>'+
+        entries.map(entry=>'<div class="csr-backup-row"><span>'+esc(entry.roomKey?entry.roomKey.replace(/^chat:/,''):'기존 전체 백업')+' · '+esc(new Date(entry.createdAt).toLocaleString())+'<small>'+esc(entry.label)+'</small></span>'+
             '<button data-backup-restore="'+esc(entry.id)+'">복원</button><button data-backup-export="'+esc(entry.id)+'">파일 저장</button>'+
             '<button data-backup-delete="'+esc(entry.id)+'" aria-label="백업 삭제">🗑</button></div>').join('')+'</details>';
 }
@@ -477,10 +521,11 @@ function showInheritance() {
     const keys=[...new Set([...Object.keys(base.roomOverrides||{}),...Object.keys(base.shopRooms||{})])].filter(k=>k!==key);
     const dialog=document.createElement('dialog');
     dialog.id='csr-shop-dialog';dialog.style.height='fit-content';
-    dialog.innerHTML='<h3>이전 채팅방 기록 계승</h3><select aria-label="이전 채팅방"><option value="legacy">기존 캐릭터 공용 기록</option>'+
+    dialog.innerHTML='<h3>기록 불러오기</h3><select aria-label="이전 채팅방"><option value="legacy">기존 캐릭터 공용 기록</option>'+
         keys.map(k=>'<option value="'+esc(k)+'">'+esc(k.slice(5))+'</option>').join('')+
-        '</select><p>집·소지품·발견·선물과 분석 정보를 현재 방에 복사해요. 현재 방의 기록은 교체돼요.</p><div class="shop-actions"><button data-copy>계승하기</button><button data-close>닫기</button></div>';
+        '</select><p>집·소지품·발견·선물과 분석 정보를 현재 방에 복사해요. 현재 방의 기록은 교체돼요.</p><div class="shop-actions"><button data-copy>이전 방에서 계승</button><button data-file>백업 파일 선택</button><button data-close>닫기</button></div>';
     dialog.querySelector('[data-close]').onclick=()=>{dialog.close();dialog.remove();};
+    dialog.querySelector('[data-file]').onclick=()=>{dialog.close();restoreBackup();};
     dialog.querySelector('[data-copy]').onclick=async()=>{
         const selected=dialog.querySelector('select').value;
         const {Popup,POPUP_RESULT}=SillyTavern.getContext();
@@ -2254,8 +2299,7 @@ function renderSettingsTabInner() {
         <div style="border-top:1px solid ${DEED.line};padding-top:10px;display:flex;flex-direction:column;gap:6px">
             <button id="csr-backup-btn" style="width:100%;padding:9px;border:1px solid ${DEED.line};border-radius:12px;background:#fff;color:${DEED.ink};font-weight:800;font-size:12px;cursor:pointer">💾 백업 만들기</button>
             ${renderBackupList()}
-            <button id="csr-restore-btn" class="menu_button">📂 백업 파일 복원</button>
-            <button id="csr-inherit-btn" class="menu_button">📚 이전 채팅방 기록 계승</button>
+            <button id="csr-inherit-btn" class="menu_button">📂 기록 불러오기</button>
             <button id="csr-reset-btn" style="width:100%;padding:9px;border:1px solid ${DEED.line};border-radius:12px;background:#fff;color:${DEED.ink};font-weight:800;font-size:12px;cursor:pointer">🗑 이 채팅방 데이터 초기화 (포인트 보존)</button>
             <button id="csr-full-wipe-btn" style="width:100%;padding:9px;border:1px solid ${DEED.stamp};border-radius:12px;background:#fff;color:${DEED.stamp};font-weight:800;font-size:11px;cursor:pointer">⚠️ 완전 삭제 (포인트 포함 — 확장 제거 전용)</button>
             <button id="csr-clean-btn" class="menu_button">🧹 불필요한 빈 데이터 정리</button>
@@ -2290,7 +2334,6 @@ function bindSettingsTabInner() {
     });
     bindBackupList();
     document.getElementById('csr-backup-btn').onclick=downloadBackup;
-    document.getElementById('csr-restore-btn').onclick=restoreBackup;
     document.getElementById('csr-inherit-btn').onclick=showInheritance;
     document.getElementById('csr-clean-btn').onclick=()=>{
         toastr.success('빈 데이터 '+cleanUnusedData()+'개를 정리했어요.');renderBody();
