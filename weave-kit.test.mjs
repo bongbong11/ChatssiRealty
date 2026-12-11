@@ -224,6 +224,12 @@ assert.ok(run('getCharData().shopRooms.empty'));
 sandbox.backup=JSON.stringify({format:'ChatssiRealty-backup',version:1,settings:settings.chatssi_realestate});
 assert.equal(run("validateBackup(backup).perChar['hero.png'].roomOverrides['chat:source-room'].shopRooms['chat:source-room'].items[0].name"),'gift');
 assert.throws(()=>run("validateBackup('{}')"));
+assert.equal(run('validateBackup(backup).points'),undefined);
+assert.equal(run('validateBackup(backup).pointHistory'),undefined);
+const sharedPoints=run('getSettings().points');
+run('Object.assign(getSettings(),validateBackup(backup))');
+assert.equal(run('getSettings().points'),sharedPoints);
+assert.throws(()=>run('validateBackup(JSON.stringify({format:"ChatssiRealty-backup",version:2,settings:{perChar:{broken:{}}}}))'));
 
 // The account receipt survives extension reset and restoring an older extension backup.
 sandbox.navigator={};
@@ -236,5 +242,23 @@ await run('claimWelcome()');
 assert.equal(run('getSettings().points'),beforeReward+5000);
 run('SillyTavern.getContext().extensionSettings[MODULE_NAME]=validateBackup(backup)');
 assert.equal(run('welcomeClaimed()'),true);
+
+// Closing the panel releases its document-level drag listeners.
+sandbox.AbortController=AbortController;
+sandbox.document=Object.assign(new EventTarget(),{body:{style:{}}});
+sandbox.handle=new EventTarget();
+sandbox.panel={style:{},offsetWidth:300,getBoundingClientRect:()=>({left:10,top:10})};
+sandbox.window.innerWidth=1000;
+sandbox.window.innerHeight=800;
+run('globalThis.disposeTestDrag=makeDraggable(panel,handle)');
+const down=new Event('mousedown');
+Object.assign(down,{clientX:10,clientY:10});
+sandbox.handle.closest=()=>null;
+sandbox.handle.dispatchEvent(down);
+run('disposeTestDrag()');
+const move=new Event('mousemove');
+Object.assign(move,{clientX:100,clientY:100});
+sandbox.document.dispatchEvent(move);
+assert.equal(sandbox.panel.style.left,undefined);
 run('SillyTavern.getContext().extensionSettings[MODULE_NAME]=structuredClone(defaultSettings)');
 assert.equal(run('welcomeClaimed()'),true);

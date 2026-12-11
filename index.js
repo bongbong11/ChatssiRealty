@@ -280,9 +280,13 @@ function cleanUnusedData() {
     save();
     return count;
 }
+function backupSettings(settings) {
+    const {points,lifetimePoints,lastRefillAt,pointHistory,...records}=settings;
+    return structuredClone(records);
+}
 function downloadBackup() {
-    const payload={format:'ChatssiRealty-backup',version:1,createdAt:new Date().toISOString(),
-        settings:getSettings(),welcomeClaimed:welcomeClaimed()};
+    const payload={format:'ChatssiRealty-backup',version:2,createdAt:new Date().toISOString(),
+        settings:backupSettings(getSettings())};
     const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));
     const link=document.createElement('a');
     link.href=url;link.download='ChatssiRealty-'+Date.now()+'.json';link.click();
@@ -294,9 +298,8 @@ function validateBackup(text) {
         return value;
     });
     const data=payload?.settings;
-    if(payload?.format!=='ChatssiRealty-backup'||payload.version!==1||!data||
-        !data.perChar||Array.isArray(data.perChar)||typeof data.perChar!=='object'||
-        !Number.isFinite(data.points)||data.points<0)throw Error('그남의 집 백업 파일을 선택해 주세요.');
+    if(payload?.format!=='ChatssiRealty-backup'||![1,2].includes(payload.version)||!data||
+        !data.perChar||Array.isArray(data.perChar)||typeof data.perChar!=='object')throw Error('그남의 집 백업 파일을 선택해 주세요.');
     for(const value of Object.values(data.perChar)){
         if(!value||typeof value!=='object'||Array.isArray(value))throw Error('캐릭터 저장 형식이 올바르지 않아요.');
         validateRoom(value);
@@ -305,10 +308,11 @@ function validateBackup(text) {
             for(const room of Object.values(value.roomOverrides))validateRoom(room);
         }
     }
-    return data;
+    return backupSettings(data);
 }
 function validateRoom(room) {
     if(!room||typeof room!=='object'||Array.isArray(room))throw Error('채팅방 저장 형식이 올바르지 않아요.');
+    if(!room.house||!room.spaces||!room.discovery||!room.secretCollection)throw Error('필수 저장 항목이 빠져 있어요.');
     for(const field of ['house','spaces','discovery','secretCollection','shopRooms']){
         if(room[field]!=null&&(typeof room[field]!=='object'||Array.isArray(room[field])))throw Error('잘못된 저장 항목이에요.');
     }
@@ -319,7 +323,7 @@ function validateRoom(room) {
         if(!shop||typeof shop!=='object'||Array.isArray(shop))throw Error('선물 저장 형식이 올바르지 않아요.');
         lists.push(shop.items);
     }
-    if(lists.some(list=>list!==undefined&&!Array.isArray(list)))throw Error('저장 목록 형식이 올바르지 않아요.');
+    if(lists.some(list=>list!==undefined&&(!Array.isArray(list)||list.some(item=>item===null||typeof item!=='object'))))throw Error('저장 목록 형식이 올바르지 않아요.');
 }
 
 function restoreBackup() {
@@ -330,11 +334,9 @@ function restoreBackup() {
         try{
             const text=await input.files[0].text();
             const replacement=validateBackup(text);
-            const claimed=JSON.parse(text).welcomeClaimed===true;
             const {Popup,POPUP_RESULT}=SillyTavern.getContext();
-            if(await Popup.show.confirm('전체 백업 복원','모든 캐릭터 기록과 포인트를 백업 시점으로 복원할까요? 현재 기록은 전체 기록 백업으로 먼저 보관할 수 있어요.')!==POPUP_RESULT.AFFIRMATIVE)return;
-            SillyTavern.getContext().extensionSettings[MODULE_NAME]=replacement;
-            if(claimed)SillyTavern.getContext().extensionSettings[WELCOME_RECEIPT]??={claimedAt:Date.now()};
+            if(await Popup.show.confirm('전체 기록 복원','모든 캐릭터 기록을 백업 시점으로 복원할까요? 포인트는 현재 잔액을 유지해요. 현재 기록은 전체 기록 백업으로 먼저 보관할 수 있어요.')!==POPUP_RESULT.AFFIRMATIVE)return;
+            Object.assign(getSettings(),replacement);
             save();renderBody();toastr.success('백업 복원 완료');
         }catch(e){toastr.error(e.message);}
     };
@@ -371,6 +373,7 @@ async function claimWelcome() {
         checkRefill();
         SillyTavern.getContext().extensionSettings[WELCOME_RECEIPT]={claimedAt:Date.now()};
         settings.points+=5000;
+        settings.lifetimePoints+=5000;
         recordPointChange(settings,5000,'일회성 선물 보상');
         save();
         document.getElementById('csr-welcome-gift')?.parentElement.remove();
@@ -1922,16 +1925,19 @@ async function openFoodSubview(subtype) {
 
 // ─── 드래그 / 리사이즈 (챗씨부인 방식 재사용) ───
 function makeDraggable(panel, handle) {
+    const controller=new AbortController();
+    const signal=controller.signal;
     let drag = false, sx, sy, sl, st;
     const go = (cx, cy) => { drag = true; sx = cx; sy = cy; const r = panel.getBoundingClientRect(); sl = r.left; st = r.top; panel.style.right = 'auto'; document.body.style.userSelect = 'none'; };
     const mv = (cx, cy) => { if (!drag) return; const vw = window.innerWidth, vh = window.innerHeight; panel.style.left = Math.max(0, Math.min(vw - panel.offsetWidth, sl + cx - sx)) + 'px'; panel.style.top = Math.max(0, Math.min(vh - 60, st + cy - sy)) + 'px'; };
     const up = () => { drag = false; document.body.style.userSelect = ''; };
     handle.addEventListener('mousedown', (e) => { if (e.target.closest('button')) return; go(e.clientX, e.clientY); });
-    document.addEventListener('mousemove', (e) => mv(e.clientX, e.clientY));
-    document.addEventListener('mouseup', up);
-    handle.addEventListener('touchstart', (e) => { if (e.target.closest('button')) return; const t = e.touches[0]; go(t.clientX, t.clientY); e.preventDefault(); }, { passive: false });
-    document.addEventListener('touchmove', (e) => { if (!drag) return; mv(e.touches[0].clientX, e.touches[0].clientY); e.preventDefault(); }, { passive: false });
-    document.addEventListener('touchend', up);
+    document.addEventListener('mousemove', (e) => mv(e.clientX, e.clientY),{signal});
+    document.addEventListener('mouseup', up,{signal});
+    handle.addEventListener('touchstart', (e) => { if (e.target.closest('button')) return; const t = e.touches[0]; go(t.clientX, t.clientY); e.preventDefault(); }, { passive: false, signal });
+    document.addEventListener('touchmove', (e) => { if (!drag) return; mv(e.touches[0].clientX, e.touches[0].clientY); e.preventDefault(); }, { passive: false, signal });
+    document.addEventListener('touchend', up,{signal});
+    return ()=>{controller.abort();up();};
 }
 
 // 숨은 기능: 상단 집 아이콘을 4초 안에 5번 누르고 PIN 1111을 입력한다.
@@ -2023,12 +2029,13 @@ function createFloatingPanel() {
 }
 
 let _headerPointsInterval = null;
+let disposePanelDrag=null;
 function openFloat() {
     if (document.getElementById('csr-float')) return;
     injectCSS();
     document.body.insertAdjacentHTML('beforeend', createFloatingPanel());
     const panel = document.getElementById('csr-float');
-    makeDraggable(panel, document.getElementById('csr-drag-handle'));
+    disposePanelDrag=makeDraggable(panel, document.getElementById('csr-drag-handle'));
     bindHouseEasterEgg();
     document.getElementById('csr-close')?.addEventListener('click', closeFloat);
     document.getElementById('csr-header-inject-btn')?.addEventListener('click', showInjectionSummaryPanel);
@@ -2062,6 +2069,7 @@ function openFloat() {
     _headerPointsInterval = setInterval(refreshHeaderPoints, 5000);
 }
 function closeFloat() {
+    disposePanelDrag?.();disposePanelDrag=null;
     document.getElementById('csr-float')?.remove();
     document.getElementById('csr-point-history-popup')?.remove();
     document.getElementById('csr-house-easter-egg')?.remove();
