@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { createShop } from './shop.js';
 
 // Exercise the actual tab handlers with a deferred generation request and a minimal DOM.
 const source = readFileSync(new URL('./index.js', import.meta.url), 'utf8')
@@ -74,3 +75,23 @@ const startup = vm.createContext({
 vm.runInContext(source, startup);
 await vm.runInContext('onActivate()', startup);
 assert.deepEqual(context.extensionSettings.chatssi_realestate.perChar, snapshot);
+
+// Create a new chat for A while B is absent, then reload and reopen B's original chat.
+const shop = createShop({
+    ctx: () => context, charData: () => vm.runInContext('getCharData()', startup),
+    settings: () => context.extensionSettings.chatssi_realestate,
+    analyzeRequest: async () => '{"world":"new-a"}', parse: JSON.parse, refresh() {},
+});
+context.characters = [characters[0]];
+context.characterId = 0;
+context.chatId = 'new-a';
+assert.deepEqual(shop.items(), []);
+const commitProfile = await shop.analyzeInitial(()=>true,{});
+commitProfile();
+assert.equal(perChar['hero-0'].shopRooms['chat:new-a'].profile.world, 'new-a');
+context.extensionSettings = JSON.parse(JSON.stringify(context.extensionSettings));
+await vm.runInContext('onActivate()', startup);
+context.characters = characters;
+context.characterId = 101;
+context.chatId = 'a';
+assert.equal(shop.items()[0].name, 'gift');
