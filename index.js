@@ -213,7 +213,6 @@ function getCharacterStore() {
     const d = s.perChar[key];
     if (!d.discovery) d.discovery = { queue: [] }; // 기존 캐릭터 데이터 마이그레이션 안전망
     if (!d.secretCollection) d.secretCollection = { list: [] };
-    d.updatedAt = Date.now(); // 캡 안전망에서 LRU 판단용
     return d;
 }
 function currentRoomKey() {
@@ -243,62 +242,6 @@ function resetCurrentRoom(houseOnly) {
     (base.roomOverrides ??= {})[key] = next;
     if (base.shopRooms) delete base.shopRooms[key];
     save();
-}
-
-// ─── 데이터 정리: 고아 캐시 제거 + 캡 안전망 ───────
-const PERCHAR_CAP = 100;     // 캐릭터별 데이터 최대 보관 개수 (안전망)
-const HOUSE_HISTORY_CAP = 50; // 캐릭터당 거주 이력 최대 보관 개수 (안전망)
-const SECRET_COLLECTION_CAP = 100; // 비밀수집 누적 최대 보관 개수 (안전망)
-
-function pruneOrphanedData() {
-    const s = getSettings();
-    const ctx = SillyTavern.getContext();
-    const cache = s.perChar || {};
-    let changed = false;
-
-    // ⚠ 안전장치: 캐릭터 목록이 아직 로드되기 전(확장 리로드/업데이트 직후처럼 ctx.characters가
-    // 비어있는 시점)에 이 함수가 실행되면, 모든 저장된 캐릭터가 "고아"로 잘못 판단돼서 통째로
-    // 삭제될 위험이 있음 — 그게 "확장 업데이트하면 집 데이터가 사라진다"는 버그의 진짜 원인이었음.
-    // 캐릭터 목록이 비어있으면 정리 자체를 건너뜀 (저장된 게 있는데 목록이 비어있다는 건
-    // 아직 로딩 중이라는 신호일 뿐, 실제로 캐릭터가 다 사라졌다는 뜻이 아님).
-    if (!Array.isArray(ctx.characters) || ctx.characters.length === 0) {
-        if (Object.keys(cache).length > 0) {
-            console.warn(`[${MODULE_NAME}] 캐릭터 목록이 비어있어 고아 데이터 정리를 건너뜀 (로딩 중일 수 있음)`);
-        }
-        return;
-    }
-
-    // 1) 더 이상 존재하지 않는 캐릭터(avatar)의 데이터 삭제 — 'default'(페르소나만 있을 때 폴백 키)는 유지
-    const validKeys = new Set((ctx.characters || []).map((c) => c.avatar));
-    validKeys.add('default');
-    for (const key of Object.keys(cache)) {
-        if (!validKeys.has(key)) {
-            delete cache[key];
-            changed = true;
-        }
-    }
-
-    // 2) 안전망 — 그래도 너무 많이 쌓이면 가장 오래 안 건드린 것부터 삭제
-    const entries = Object.entries(cache);
-    if (entries.length > PERCHAR_CAP) {
-        entries.sort((a, b) => (a[1]?.updatedAt || 0) - (b[1]?.updatedAt || 0));
-        entries.slice(0, entries.length - PERCHAR_CAP).forEach(([key]) => delete cache[key]);
-        changed = true;
-    }
-
-    // 3) 거주 이력 배열 캡 (무한 누적 방지 — 유저가 원하는 "삭제 없이 누적"은 유지하되 상한선만 둠)
-    for (const charData of Object.values(cache)) {
-        if (Array.isArray(charData?.house?.history) && charData.house.history.length > HOUSE_HISTORY_CAP) {
-            charData.house.history = charData.house.history.slice(0, HOUSE_HISTORY_CAP);
-            changed = true;
-        }
-        if (Array.isArray(charData?.secretCollection?.list) && charData.secretCollection.list.length > SECRET_COLLECTION_CAP) {
-            charData.secretCollection.list = charData.secretCollection.list.slice(0, SECRET_COLLECTION_CAP);
-            changed = true;
-        }
-    }
-
-    if (changed) { s.perChar = cache; save(); console.log(`[${MODULE_NAME}] 고아 데이터 정리 완료 (${Object.keys(cache).length}개 캐릭터 유지)`); }
 }
 
 // ─── 포인트 시스템 ──────────────────────────
@@ -1944,7 +1887,6 @@ function createFloatingPanel() {
 let _headerPointsInterval = null;
 function openFloat() {
     if (document.getElementById('csr-float')) return;
-    pruneOrphanedData();
     injectCSS();
     document.body.insertAdjacentHTML('beforeend', createFloatingPanel());
     const panel = document.getElementById('csr-float');
@@ -2103,7 +2045,6 @@ export async function onActivate() {
         window.addEventListener('message', handleMinigameReward);
         minigameRewardListenerRegistered = true;
     }
-    pruneOrphanedData();
     // 발견 기능은 서버 재시작/페이지 새로고침마다 항상 OFF로 리셋 — 매턴 추가 AI 호출이 나가는
     // 기능이라 켜놓은 걸 깜빡하고 다니면 느려지는 걸 방지. 켜고 싶으면 그 세션에서 다시 켜야 함.
     {

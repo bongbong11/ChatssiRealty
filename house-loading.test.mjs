@@ -54,3 +54,23 @@ await runScenario('items');
 await runScenario('house',true);
 await runScenario('house');
 console.log('house loading tab scenarios passed');
+
+// A partial character list during startup must never remove stored room data.
+const characters = Array.from({length: 102}, (_, i) => ({avatar: 'hero-' + i}));
+const perChar = Object.fromEntries(characters.map(({avatar}) => [avatar, {
+    house: {history: Array(51).fill('home')},
+    secretCollection: {list: Array(101).fill('item')},
+    shopRooms: {'chat:a': {items: [{name:'gift'}]}},
+}]));
+const snapshot = structuredClone(perChar);
+const context = {
+    extensionSettings: {chatssi_realestate:{perChar}},
+    characters: characters.slice(0,101), saveSettingsDebounced() {},
+};
+const startup = vm.createContext({
+    structuredClone, console, SillyTavern:{getContext:()=>context},
+    window:{addEventListener() {}}, document:{getElementById:()=>({}),addEventListener() {}},
+});
+vm.runInContext(source, startup);
+await vm.runInContext('onActivate()', startup);
+assert.deepEqual(context.extensionSettings.chatssi_realestate.perChar, snapshot);
