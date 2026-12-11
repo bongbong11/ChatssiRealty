@@ -260,5 +260,51 @@ const move=new Event('mousemove');
 Object.assign(move,{clientX:100,clientY:100});
 sandbox.document.dispatchEvent(move);
 assert.equal(sandbox.panel.style.left,undefined);
+
+// Partial recovery retains readable records and reports every skipped item.
+sandbox.partial=JSON.stringify({format:'ChatssiRealty-backup',version:2,settings:{perChar:{
+    'recovered.png':{shopRooms:{'chat:old':{items:[{name:'kept'},null,{bad:true}],profile:{world:'fantasy'},pending:{name:'pending'}}}},
+    'nested.png':{roomOverrides:{'chat:nested':{house:{current:{name:'home'}}}}},
+    'broken.png':null,
+}}});
+const recovered=run('recoverBackup(partial)');
+assert.equal(recovered.characters,2);
+assert.ok(recovered.warnings.length>0);
+assert.equal(recovered.settings.perChar['recovered.png'].shopRooms['chat:old'].items.length,1);
+assert.deepEqual(Array.from(recovered.settings.perChar['recovered.png'].discovery.queue),[]);
+assert.equal(recovered.settings.perChar['nested.png'].roomOverrides['chat:nested'].house.current.name,'home');
+assert.throws(()=>run("recoverBackup('{broken')"));
+run('getSettings().points=777;getSettings().perChar={existing:emptyRoom()}');
+const backupsBefore=run('savedBackups().length');
+run('applyRecoveredBackup(recoverBackup(partial))');
+assert.equal(run('getSettings().points'),777);
+assert.equal(run('savedBackups().length'),backupsBefore+1);
+assert.ok(run("JSON.parse(savedBackups()[0].raw).settings.perChar.existing"));
+assert.equal(run("JSON.parse(savedBackups()[0].raw).settings.points"),undefined);
+assert.equal(run("JSON.parse(savedBackups()[0].raw).settings.backups"),undefined);
+const activeBeforeFailure=run('getSettings().perChar');
+let saves=0;
+context.saveSettingsDebounced=()=>{if(++saves===2)throw Error('save failed');};
+assert.throws(()=>run('applyRecoveredBackup(recoverBackup(backup))'));
+assert.equal(run('getSettings().perChar'),activeBeforeFailure);
+context.saveSettingsDebounced=()=>{};
+const beforeCleanup=run('savedBackups().length');
+run('cleanUnusedData()');
+assert.equal(run('savedBackups().length'),beforeCleanup);
+const deleteId=run('savedBackups()[0].id');
+const deleteButton={getAttribute:()=>deleteId};
+sandbox.document.querySelectorAll=selector=>selector==='[data-backup-delete]'?[deleteButton]:[];
+context.Popup={show:{confirm:async()=>1}};
+context.POPUP_RESULT={AFFIRMATIVE:1};
+run('renderBody=()=>{};bindBackupList()');
+const recordsBeforeDelete=run('getSettings().perChar');
+await deleteButton.onclick();
+assert.equal(run('savedBackups().length'),beforeCleanup-1);
+assert.equal(run('getSettings().perChar'),recordsBeforeDelete);
+const backupsBeforeCancel=run('savedBackups().length');
+context.Popup.show.confirm=async()=>0;
+await run('previewBackup(partial)');
+assert.equal(run('savedBackups().length'),backupsBeforeCancel);
+assert.equal(run('getSettings().perChar'),recordsBeforeDelete);
 run('SillyTavern.getContext().extensionSettings[MODULE_NAME]=structuredClone(defaultSettings)');
 assert.equal(run('welcomeClaimed()'),true);
